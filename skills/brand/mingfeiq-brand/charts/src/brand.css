@@ -1,0 +1,28 @@
+/*
+ * Map shadcn chart variables onto the MingfeiQ brand variables (--mq-*) from
+ * tokens/tokens.css. Charts inherit whatever theme the host page loads
+ * (default, MQ_THEME variants, or [data-theme="dark"] sections), so this bundle never needs
+ * rebuilding when brand colours change.
+ */
+.mq-chart {
+  --background: var(--mq-surface);
+  --foreground: var(--mq-fg);
+  --card: var(--mq-surface);
+  --card-foreground: var(--mq-fg);
+  --popover: var(--mq-surface);
+  --popover-foreground: var(--mq-fg);
+  --muted: var(--mq-bg);
+  --muted-foreground: var(--mq-muted);
+  --border: var(--mq-border);
+  --ring: var(--mq-primary);
+  --radius: 6px;
+  --chart-1: var(--mq-chart-1);
+  --chart-2: var(--mq-chart-2);
+  --chart-3: var(--mq-chart-3);
+  --chart-4: var(--mq-chart-4);
+  --chart-5: var(--mq-chart-5);
+  --chart-6: var(--mq-chart-6);
+  --chart-muted: var(--mq-chart-muted);
+  --mq-chart-font: var(--mq-font-body, Inter, "Noto Sans SC", sans-serif);
+  --mq-chart-font-mono: var(--mq-font-mono, "JetBrains Mono", monospace);
+}
