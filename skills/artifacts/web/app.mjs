@@ -9,6 +9,8 @@ const MD_RENDER_MAX = 2 * 1024 * 1024;
 const PRESIGN_SECONDS = 300;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 10;
+// All clients together: a client that varies X-Forwarded-For or its IP still hits this.
+const LOGIN_MAX_FAILURES_TOTAL = 100;
 
 // The app's own pages: inline script and style only, previews in same-origin (sandboxed) iframes. Videos, and files
 // over LARGE_BYTES, are 302s to presigned S3 URLs, so media, frames and images may also come from S3.
@@ -87,7 +89,8 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
     for (const [ip, a] of attempts) if (t - a.since >= LOGIN_WINDOW_MS) attempts.delete(ip);
     const ip = clientIp(req);
     const a = attempts.get(ip) ?? { count: 0, since: t };
-    if (a.count >= LOGIN_MAX_FAILURES) {
+    const total = [...attempts.values()].reduce((n, x) => n + x.count, 0);
+    if (a.count >= LOGIN_MAX_FAILURES || total >= LOGIN_MAX_FAILURES_TOTAL) {
       const retry = Math.ceil((a.since + LOGIN_WINDOW_MS - t) / 1000);
       return html(res, 429, loginPage({ error: '失败次数太多，请 15 分钟后再试', next }), { 'Retry-After': String(retry) });
     }
@@ -182,6 +185,10 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
   async function route(req, res) {
     const url = new URL(req.url, 'http://local');
     const path = url.pathname;
+    // The cookie is SameSite=None, so refuse cross-site form posts (login CSRF, forced logout).
+    if (req.method === 'POST' && req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) {
+      return send(res, 403, 'Forbidden');
+    }
     if (path === '/login') return login(req, res, url);
     if (path === '/logout' && req.method === 'POST') return send(res, 303, '', { Location: '/login', 'Set-Cookie': clearCookie });
 

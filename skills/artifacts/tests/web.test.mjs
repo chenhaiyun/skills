@@ -77,7 +77,7 @@ describe('util', () => {
   test('isActive marks html, htm and svg, which are served sandboxed', () => {
     assert.ok(isActive('files/m/a.HTML') && isActive('files/m/a.htm') && isActive('files/m/a.svg'));
     assert.ok(!isActive('files/m/a.md') && !isActive('files/m/a.png') && !isActive('files/m/a.pdf') && !isActive('files/m/noext'));
-    assert.equal(SANDBOX_CSP, 'sandbox allow-scripts allow-popups allow-forms allow-modals');
+    assert.equal(SANDBOX_CSP, "sandbox allow-scripts allow-popups allow-forms allow-modals; frame-ancestors 'self'");
     assert.equal(markdownUrl('files/m/a b.md', 'v/1'), '/files/files/m/a%20b.md?render=md&v=v%2F1');
   });
 
@@ -388,4 +388,24 @@ describe('app', () => {
     assert.equal(errors.mock.callCount(), 1);
     assert.equal((await get('/api/search')).status, 200);
   });
+});
+
+test('cross-site POSTs are refused; archived content cannot be framed by other sites', async () => {
+  const { SANDBOX_CSP } = await import('../web/util.mjs');
+  assert.match(SANDBOX_CSP, /frame-ancestors 'self'/);
+  const { createApp } = await import('../web/app.mjs');
+  const { hashPassword } = await import('../web/auth.mjs');
+  const app = createApp({ store: { indexes: async () => [] }, passwordHash: await hashPassword('correct horse battery'), renderMarkdown: (t) => t, failDelayMs: 0 });
+  const { createServer } = await import('node:http');
+  const server = createServer(app).listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const post = (h) => fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded', ...h }, body: 'password=correct horse battery' });
+    assert.equal((await post({ 'sec-fetch-site': 'cross-site' })).status, 403);
+    assert.equal((await post({ 'sec-fetch-site': 'same-origin' })).status, 303);
+    assert.equal((await post({})).status, 303);
+  } finally {
+    server.close();
+  }
 });

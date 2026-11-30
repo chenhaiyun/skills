@@ -41,7 +41,8 @@ export const isActive = (key) => /^(text\/html|image\/svg\+xml)/.test(contentTyp
  * carry the same flags as their `sandbox` attribute.
  */
 export const SANDBOX = 'allow-scripts allow-popups allow-forms allow-modals';
-export const SANDBOX_CSP = `sandbox ${SANDBOX}`;
+// frame-ancestors: other sites can't frame archived content even though the cookie is SameSite=None
+export const SANDBOX_CSP = `sandbox ${SANDBOX}; frame-ancestors 'self'`;
 
 /**
  * The S3 key a `/files/...` (or `/view/...`) URL path tail names, or null when it is not a safe key
