@@ -1,0 +1,221 @@
+# Spec：artifacts，agent 中间产物自动归档、预览、搜索
+
+## 目标
+
+用 Claude Code、Codex、T3 Code 等 agent 干活时，会产生很多中间产物（md、html、pptx、pdf、图片、视频）。它们散落在 worktree、home 和 `/tmp` 里，worktree 一清理就找不回来了。
+
+`artifacts` skill 做三件事：
+
+1. 每台开发机上跑一个后台 watcher，产物一落盘就自动上传到 S3，并保留每个历史版本。
+2. 上传时为每个产物生成一段中文描述和几个标签，写清它是什么、是在哪个 agent 会话里因为哪句需求产生的。
+3. 一个 Web 页面（Lambda Web Function）可以随时浏览、搜索、预览所有机器的产物。
+
+## 已对齐的决定（2026-11-30）
+
+| # | 决定 |
+|---|---|
+| 采集 | 每台机器一个常驻 watcher（Linux 用 systemd user service，macOS 用 launchd），不依赖 agent 的 hook，所以脚本生成的文件（ffmpeg 出的 mp4、soffice 出的 pdf）也能收到 |
+| 收哪些 | 只收 git 没跟踪的文件，包括被 ignore 的和根本不在仓库里的。已提交的文件本来就在 git 里，不重复存 |
+| 目录 | 默认盯 `~/.t3/worktrees`（递归）、`~`（只看这一层）、`/tmp`（递归），可以追加 |
+| 类型 | md、markdown、html、htm、pdf、pptx、docx、xlsx、png、jpg、jpeg、gif、webp、svg、mp4、mov、webm，单个文件最大 500 MB |
+| 描述 | 自动生成：文件内容 + 触发它的那句需求 → Bedrock 小模型 → 标题、1–2 句描述、标签。agent 可以用 `artifacts note` 补充 |
+| 图片和视频 | 图片直接给多模态模型看，视频用 ffmpeg 抽 3 帧再看 |
+| 搜索 | 关键词搜索：文件名、标题、描述、标签、补充说明、需求原话、正文摘录 |
+| 云资源 | 极致精简：1 个 S3 bucket + 1 个 Lambda Web Function，没有 CloudFront，没有数据库。用 CloudFormation 部署 |
+| 登录 | Web Function 自己做密码登录和签名 cookie |
+| 多机 | 通用 skill，多台开发机同时用。每个账号部署一次，每台机器装一次 |
+| 补传 | 装好后可以补传最近 30 天的文件，先报数量和大小，确认后再传 |
+
+## 架构
+
+```
+开发机 A / B / C（每台一个 watcher）
+  │ 1. 发现新文件或改动的文件，过滤规则见下
+  │ 2. pptx、docx、xlsx 用 soffice 转出 PDF 预览
+  │ 3. 找到产生它的 agent 会话和那句需求
+  │ 4. 调 Bedrock 生成标题、描述、标签
+  ├──► S3  files/<机器>/<绝对路径>              原文件，版本控制
+  ├──► S3  previews/<机器>/<绝对路径>.pdf       office 文件的 PDF 预览
+  └──► S3  index/<机器>.json                    这台机器的索引，带 If-Match 条件写
+
+浏览器 ──► Web Function（密码登录）
+             ├─ /                      列表 + 搜索
+             ├─ /view/<key>            预览页
+             ├─ /files/<key>           小文件直接返回；视频和大文件 302 跳 S3 预签名链接
+             └─ /api/search            合并所有 index/*.json 后搜索
+```
+
+为什么这样分：
+
+- **描述在开发机上生成**：「因为哪句需求产生的」只存在本机的 agent 会话记录里，云端看不到。开发机本来就能调 Bedrock。
+- **每台机器一个索引文件**：多台机器同时上传时，不会互相覆盖同一个文件。同一台机器上 watcher、`note`、`backfill` 是不同进程，可能同时写自己的索引，所以写索引用 S3 条件写（`If-Match` ETag，冲突了就重读重试）。
+- **视频走预签名链接**：大文件不经过函数，不占函数时间，浏览器拖进度条时用的 Range 请求也由 S3 直接支持。
+- **html 由函数直接返回**：路径不变，html 里相对路径引用的图片（同目录、也被上传了）能正常加载。
+
+## 云资源（CloudFormation，`skills/artifacts/infra/template.yaml`）
+
+| 资源 | 说明 |
+|---|---|
+| `AWS::S3::Bucket` | 名字 `artifacts-<account>-<region>`；开版本控制，阻止公开访问，SSE-S3，7 天后清理没传完的分片；`DeletionPolicy: Retain`，删 stack 也不删数据 |
+| `AWS::IAM::Role` | Web Function 执行角色：写日志，对 bucket 只读（GetObject、ListBucket、ListBucketVersions） |
+| `AWS::IAM::ManagedPolicy` | 开发机写入用的最小权限：读写 bucket、调 Bedrock、读这个 stack。挂到其它机器的角色或用户上 |
+| `AWS::Lambda::WebFunction` | `artifacts` |
+| `AWS::Lambda::WebFunctionRevision` | 代码包是 `s3://<bucket>/code/web.zip`，固定到具体的对象版本；`nodejs24.x` |
+| `AWS::Lambda::WebFunctionEndpoint` | `HomeRegion`，`ApplicationManaged`（登录在应用里做） |
+
+Web Function 的代码包必须放在带版本控制的 S3 里，但 bucket 本身也在这个 stack 里。所以 `artifacts deploy` 分两步：第一步只建 bucket 和角色，上传代码包后，第二步再建 Revision 和 Endpoint。脚本可以重复跑，每次改了代码重新部署，都会生成一个新的 Revision。
+
+## 数据格式
+
+S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbox/home/me/shop-architecture.html`。路径固定，同一个文件改了 5 次，就是这个 key 的 5 个版本。
+
+`index/<machine>.json`：
+
+```json
+{
+  "machine": "devbox",
+  "updated": "2026-11-30T08:00:00Z",
+  "items": {
+    "/home/me/shop-architecture.html": {
+      "key": "files/devbox/home/me/shop-architecture.html",
+      "path": "/home/me/shop-architecture.html",
+      "machine": "devbox",
+      "name": "shop-architecture.html",
+      "type": "html",
+      "size": 48213,
+      "mtime": "2026-11-20T03:12:00Z",
+      "uploaded": "2026-11-20T03:12:09Z",
+      "sha256": "…",
+      "versionId": "…",
+      "versions": 3,
+      "project": "shop",
+      "branch": "main",
+      "agent": "claude-code",
+      "session": "…",
+      "prompt": "画一张整体架构图",
+      "title": "商城系统整体架构图",
+      "description": "画了网关、订单服务和支付服务之间的调用关系。",
+      "tags": ["架构图", "微服务"],
+      "note": "",
+      "excerpt": "正文前 2000 字",
+      "preview": null,
+      "errors": []
+    }
+  }
+}
+```
+
+- `type` 取值：`md`、`html`、`pdf`、`office`、`image`、`video`。
+- `project`：文件所在 git 仓库的名字。worktree 用主仓库的名字（从 `git rev-parse --git-common-dir` 得出）。不在仓库里就是 `null`。
+- `agent`、`session`、`prompt`：找不到产生它的会话（比如是人手动建的文件）就是 `null`。这是正常情况，不算错误。
+- `errors`：派生步骤失败的记录，比如描述生成失败、转 PDF 失败。原文件照样上传，错误在网页上显示出来，不会悄悄吞掉。
+- 本地文件删了，S3 和索引里的记录保留。归档的意义就在这里。
+
+## 采集规则
+
+一个文件同时满足下面几条才会上传：
+
+1. 扩展名在上面的类型表里，大小在 1 B 到 500 MB 之间。
+2. 相对监控根目录的路径里，没有以 `.` 开头的目录，也没有这些目录：`node_modules`、`__pycache__`、`venv`、`dist`、`build`、`out`、`coverage`、`target`、`site-packages`、`playwright-report`、`test-results`。
+3. 如果在 git 仓库里，`git ls-files --error-unmatch` 判定它没被跟踪。
+4. 文件写完 5 秒内不再变化，才算写完了。
+5. `sha256` 和索引里记录的不一样，才算有新内容。内容没变就不上传。
+6. 文件的 mtime 不早于 watcher 安装时间，或者是 `backfill` 指定的起始时间。watcher 重启后，会补上停机期间新产生的文件。
+
+## 找到触发产物的需求
+
+只在本机找，按时间倒序，看最近 24 小时内改过的会话文件：
+
+- Claude Code（T3 Code 也一样）：`~/.claude/projects/*/*.jsonl`
+- Codex：`~/.codex/sessions/**/rollout-*.jsonl`
+
+一次工具调用（Write、Edit 的 `file_path`，Bash、exec 的命令，apply_patch 的补丁）满足下面任意一条，就算提到了这个文件：
+
+- 出现了绝对路径或 `~/` 路径。
+- 出现了相对路径，且按调用的 cwd、命令里的 `cd <目录>` 解析后指向这个文件。
+- 命令里的 `W=/some/dir` 这类变量赋值展开以后，满足上面两条之一。
+
+只看记录时间不晚于文件 mtime 加 5 秒的调用，因为之后才 `ls`、`cat` 它的调用不可能是产生它的那次。所有会话里取时间最晚的那次调用，再往前找最近一条真人消息作为 `prompt`，截断到 500 字。
+
+规则细节：
+
+- 对话进行中补发的消息算真人消息。Claude Code 把它记成 `queued_command` 附件。
+- 工具结果、系统注入的内容（以 `<` 开头的块、`# AGENTS.md`）不算真人消息。T3 Code 的子任务完成通知（以 `Delegated task ` 开头）也不算。
+- 如果是 Claude Code 子代理（`<session>/subagents/*.jsonl`）产生的，取父会话里那次调用之前的真人消息。
+
+## 生成描述
+
+调用 Bedrock Converse，模型默认 `us.anthropic.claude-haiku-5-5`，可以在配置里改。用强制工具调用拿到结构化输出 `{title, description, tags}`。
+
+| 类型 | 送给模型的内容 |
+|---|---|
+| md、html、svg | 纯文本，最多 20 000 字 |
+| pdf、docx、xlsx | Converse document block（不超过 4.5 MB，超过了只送元数据） |
+| pptx | 转出的 PDF |
+| 图片 | image block（不超过 3.75 MB） |
+| 视频 | ffmpeg 在 10%、50%、90% 处各抽 1 帧 |
+
+每次都附上文件名、路径、项目、`prompt` 和 `note`。标签写内容主题，和项目名、扩展名、类型重复的标签会被去掉。`excerpt` 只给文本类文件存，正文前 2000 字。
+
+pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc 三个组件都要装上。
+
+## Web Function
+
+- 监听 `AWS_LAMBDA_HTTP_ENDPOINT`（格式 `host:port`），入口 `index.js`，Node.js 内置 `http`，不用框架。
+- 环境变量：`BUCKET`、`PASSWORD_HASH`。`PASSWORD_HASH` 是 scrypt 的 `salt:hash`，在本地算好后作为 NoEcho 参数传进来；cookie 签名密钥由它用 HMAC 派生，不另外存。
+- 登录：`GET/POST /login`，成功后发 30 天有效的 `HttpOnly; Secure; SameSite=Lax` cookie。其它路径没登录时，页面请求跳到 `/login`，API 请求返回 401。
+- `GET /api/search?q=&machine=&project=&type=&offset=&limit=`：返回命中的条目（不含 `excerpt`）和各筛选项的计数。`index/*.json` 按 ETag 缓存。
+  - 搜索规则：按空格拆成多个词，每个词都要在某个字段里出现（不区分大小写，按子串匹配，中文也能搜）。
+  - 排序：标题或文件名命中的排前面，其次是描述和标签命中的，同一档里新的在前。
+- `GET /view/<key>`：标题、描述、需求原话、元数据、历史版本列表，下面是预览区。
+  - md：渲染后显示。
+  - html、pdf：iframe 打开 `/files/<key>`。
+  - office 文件：iframe 打开 PDF 预览；没有预览就只给下载链接。
+  - 图片：`<img>`。
+  - 视频：`<video>`。
+- `GET /files/<key>[?v=<versionId>]`：视频，或者大于 10 MB 的文件，302 跳到 5 分钟有效的预签名链接；其它文件由函数直接返回，并带上正确的 Content-Type。
+
+## 命令行（`artifacts`，Node.js 24）
+
+| 命令 | 做什么 |
+|---|---|
+| `artifacts deploy [--region] [--stack artifacts]` | 每个账号跑一次。部署或更新云资源，第一次部署要设密码（从标准输入读，或用 `--password-file`），最后打印访问地址 |
+| `artifacts install [--machine 名字] [--root 目录]… [--region] [--stack]` | 每台机器跑一次。把运行文件装到 `~/.local/share/artifacts`，写 `~/.config/artifacts/config.json`，装后台服务，建 `~/.local/bin/artifacts`。检查能不能访问 stack，访问不了就给出挂哪个 policy 的指引 |
+| `artifacts status` | 服务状态、配置、访问地址、本机已归档的数量 |
+| `artifacts backfill [--days 30] [--yes]` | 不加 `--yes` 只列数量和总大小，加了才上传 |
+| `artifacts upload <文件>…` | 手动上传，规则同上，但跳过 mtime 检查 |
+| `artifacts note <文件> <文字>` | 给已经归档的文件补一段说明，会被搜索 |
+| `artifacts search <关键词> [--project] [--machine] [--type] [--json]` | 搜索所有机器的产物，打印预览链接 |
+| `artifacts url <文件>` | 打印这个文件的预览链接 |
+| `artifacts watch` | 后台服务的入口 |
+| `artifacts uninstall` | 停掉并删除后台服务，S3 数据和配置都保留 |
+
+配置只有一个文件 `~/.config/artifacts/config.json`，只存下面这些。bucket 名和访问地址每次从 stack 的输出里读，不在本地另存一份：
+
+- `stack`、`region`
+- `machine`
+- `roots`
+- `model`
+- `since`（安装时间）
+
+## 不做
+
+- CloudFront、自定义域名、多用户和权限分级。
+- 语义搜索（向量检索）。
+- 本地删了文件，S3 跟着删。
+- html 引用的 css、js 等非产物类型的文件。这类文件不上传，html 里引用的外部样式会丢失。agent 产出的 html 大多是单文件，影响不大。
+
+## 验收
+
+在这台 EC2 上真实部署，做端到端验证：
+
+1. `artifacts deploy` 建好 stack；浏览器打开访问地址，没登录时跳到 `/login`，密码错了进不去，密码对了能进。
+2. `artifacts install` 以后，在一个 worktree 里新建 html、md、pptx、png、mp4 各一个，1 分钟内都出现在列表里，每个都有描述和标签。
+3. 由 Claude Code 会话产生的文件，`prompt` 是那句需求的原话。
+4. 每种类型都能在预览页正常显示：pptx 显示 PDF 预览，视频能拖进度条。
+5. 改一下 html 再保存，版本数加 1，旧版本能打开。
+6. 已经被 git 跟踪的文件、`node_modules` 里的文件，都不会上传。
+7. 两个不同的 `machine` 名同时写入，两边的条目都在，没有互相覆盖。
+8. 搜索中文关键词、搜标签、搜需求原话，都能命中。
+9. `artifacts search` 和 `artifacts url` 在命令行里能用。
+10. `python scripts/check.py` 通过。
