@@ -50,6 +50,16 @@ class CopyLint(unittest.TestCase):
         self.assertIn("warn:contact", found)
 
 
+    def test_chart_card_text_is_read_in_decks_and_reports(self):
+        chart = {"chart": "bar", "categories": ["a"], "series": [{"name": "s", "values": [1]}],
+                 "card": {"title": "t", "description": "示例数据"}, "source": "赋能"}
+        deck = {"slides": [{"type": "chart", "title": "x", **chart}]}
+        md = "# x\n\n```chart\n" + json.dumps(chart, ensure_ascii=False).replace("[1]", "[{{contrast:color.chart.0|#FFFFFF}}]") + "\n```\n"
+        for found in (lint_text(json.dumps(deck, ensure_ascii=False), ".json"), lint_text(md)):
+            self.assertIn("sample-note", found)
+            self.assertIn("slop-word", found)
+
+
 class Placeholders(unittest.TestCase):
     def test_contrast_and_values(self):
         self.assertEqual(brandlib.token_placeholders("{{contrast:#000000|#FFFFFF}}"), "21.0")

@@ -17,15 +17,22 @@
  *   categories: string[]                 x-axis labels, or pie slice names
  *   series: { name: string, values: number[] }[]
  *   card?: { title?, description? }     CardHeader text
- *   source?: string                      CardFooter text
+ *   source?: string                      CardFooter text, shown as 来源：<source>
  *   stacked?, horizontal? (bar), labels? (value labels), unit? ("%"), yAxis? (show value axis)
  *   highlight?: "last" | number          single-series bar: emphasise one bar, mute the rest
  *   donut? (pie, default true), center?: { value, label } (donut centre text)
  *
  * Each chart type follows the official block named next to it, prop for prop. The deliberate
- * differences: no tickFormatter slice (categories are not month names), label font sizes inherit
- * the card's size instead of a fixed 12px, slice strokes use the card colour so dark mode works,
- * and the plot fills the card instead of a fixed aspect ratio.
+ * differences, all because categories here are Chinese labels, not three-letter month names, and
+ * the same card is printed in PDF and PPT:
+ *   - no tickFormatter slice; horizontal bars size the category axis to the longest label (margin
+ *     left 0, not -20), and line/area widen the side margins to half of it and keep the first and
+ *     last tick (interval="preserveStartEnd"), so no label is cut
+ *   - label and centre-text sizes follow the card's font size instead of fixed px
+ *   - the plot fills the card instead of a fixed aspect ratio; pie slice strokes use the card colour
+ *   - area charts are not stacked (chart-area-gradient stacks its two series; stacking would change
+ *     what the reader compares)
+ *   - several series always get a legend, since PDF and PPT have no tooltip
  */
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -119,8 +126,8 @@ function ChartCard({ spec, children }: { spec: ChartSpec; children: React.ReactN
       )}
       <CardContent className="min-h-0 flex-1">{children}</CardContent>
       {spec.source && (
-        <CardFooter className="flex-col items-start gap-[0.5em] py-[0.8em] text-[0.85em]">
-          <div className="leading-none text-muted-foreground">{spec.source}</div>
+        <CardFooter className={`flex-col gap-[0.5em] py-[0.8em] text-[0.85em] ${round ? "items-center" : "items-start"}`}>
+          <div className="leading-none text-muted-foreground">来源：{spec.source}</div>
         </CardFooter>
       )}
     </Card>
@@ -168,7 +175,7 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
           {!horizontal && <CartesianGrid vertical={false} />}
           {horizontal ? (
             <>
-              <XAxis type="number" dataKey={keys[0]} hide />
+              <XAxis type="number" hide />
               <YAxis
                 dataKey="category"
                 type="category"
@@ -224,7 +231,10 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
           <CartesianGrid vertical={false} />
           <XAxis dataKey="category" tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd" />
           {valueAxis}
-          <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel={!multi} />} />
+          <ChartTooltip
+            cursor={false}
+            content={<ChartTooltipContent hideLabel={!multi} indicator={spec.labels && !multi ? "line" : "dot"} />}
+          />
           {legend}
           {keys.map((k, j) => (
             <Line
@@ -273,7 +283,6 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
               fill={`url(#${uid}-${k})`}
               fillOpacity={0.4}
               stroke={`var(--color-${k})`}
-              stackId={spec.stacked ? "a" : undefined}
               isAnimationActive={animate}
             />
           ))}
@@ -329,7 +338,7 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
           </Pie>
           <ChartLegend
             content={<ChartLegendContent nameKey="key" />}
-            className="-translate-y-2 flex-wrap gap-2 *:justify-center"
+            className="-translate-y-2 flex-wrap gap-2 *:basis-1/4 *:justify-center"
           />
         </PieChart>
       </ChartContainer>

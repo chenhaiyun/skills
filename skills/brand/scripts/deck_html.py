@@ -109,7 +109,6 @@ def s_chart(c: Ctx, d, i):
     side_html = (f'<div class="side"><div class="stat">{html.escape(str(side["value"]))}</div>'
                  f'<h3 class="heading">{hl(side["label"])}</h3>'
                  + (f'<p class="small">{hl(side["text"])}</p>' if side.get("text") else "") + "</div>") if side else ""
-    d = {**d, "source": f'来源：{d["source"]}'} if d.get("source") else d  # the card footer shows it
     return slide("t-chart", c.chrome(i, False) + c.head(d)
                  + f'<div class="abs content"><div class="plot">{chart_slot(d, where=f"slide {i}")}</div>'
                  f'{side_html}</div>')

@@ -69,6 +69,11 @@ def read_md(src: str) -> Copy:
                     c.text.append(v)
                 if k.strip() == "kicker":
                     c.eyebrows.append(v)
+    for block in re.findall(r"```chart\n(.*?)```", body, flags=re.S):  # a chart's card and source are copy
+        try:  # token placeholders are not JSON yet; any number stands in for them
+            chart_copy(json.loads(re.sub(r"\{\{[^{}]*\}\}", "0", block)), c)
+        except (ValueError, AttributeError):
+            pass  # report.py stops on a chart block that is not valid JSON
     body = re.sub(r"```.*?```", " ", body, flags=re.S)  # code and chart specs are not copy
     c.stats_blocks = len(re.findall(r'class="stats"', body))
     for line in body.splitlines():
@@ -81,6 +86,16 @@ def read_md(src: str) -> Copy:
         if s:
             c.text.append(html_mod.unescape(s))
     return c
+
+
+def chart_copy(spec: dict, c: Copy) -> None:
+    """The text a chart card prints (slides and ```chart blocks): its title is a heading."""
+    card = spec.get("card") if isinstance(spec.get("card"), dict) else {}
+    if card.get("title"):
+        c.headings.append(str(card["title"]))
+    c.text += [str(v) for v in card.values()]
+    if spec.get("source"):
+        c.text.append(f"来源：{spec['source']}")
 
 
 def read_deck(spec: dict) -> Copy:
@@ -115,10 +130,7 @@ def read_deck(spec: dict) -> Copy:
                 c.eyebrows.append(sd["note"]["kicker"])
         if sd.get("takeaway"):
             c.text += [str(sd["takeaway"].get(k, "")) for k in ("value", "label", "text")]
-        if isinstance(sd.get("card"), dict):
-            c.text += [str(v) for v in sd["card"].values()]
-        if sd.get("source"):
-            c.text.append("来源：" + sd["source"])
+        chart_copy(sd, c)
         if sd.get("type") == "closing":
             c.closing += [sd.get("title", ""), sd.get("subtitle", "")]
     c.text = [re.sub(r"\[\[|\]\]", "", t) for t in c.text if t]

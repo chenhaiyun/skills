@@ -308,8 +308,7 @@ def s_chart(deck, d, idx):
         hi = spec.get("highlight")
         style_chart(gf.chart, th, kind, len(spec["series"]), len(spec["categories"]) - 1 if hi == "last" else hi)
     else:  # shadcn chart, same renderer as the HTML/PDF outputs
-        card = {**d, "source": f'来源：{d["source"]}'} if d.get("source") else d
-        png = deck.charts.png(card, round(cw * 96), round(ch_h * 96), dark=False, where=where)
+        png = deck.charts.png(d, round(cw * 96), round(ch_h * 96), dark=False, where=where)
         s.shapes.add_picture(str(png), Inches(MX), Inches(y0 + 0.1), Inches(cw), Inches(ch_h))
     if side:
         x = MX + cw + 0.5

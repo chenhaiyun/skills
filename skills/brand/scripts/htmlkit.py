@@ -249,6 +249,8 @@ class ChartRenderer:
                 const el = document.createElement('div');
                 el.setAttribute('data-mq-chart', JSON.stringify(spec));
                 el.style.width = w + 'px'; el.style.height = h + 'px';
+                // the card's 1px ring is drawn outside its box: keep it inside the screenshot
+                el.style.boxSizing = 'border-box'; el.style.padding = '1px';
                 wrap.appendChild(el); st.appendChild(wrap);
                 await window.MQCharts.mountAll(st);
             }""",

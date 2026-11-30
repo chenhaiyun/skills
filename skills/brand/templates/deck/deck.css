@@ -126,7 +126,7 @@ a:active { opacity: .72; }
 .t-chart .side { flex: 1; padding-top: 24px; }
 .t-chart .side .heading { font-size: 24px; margin-top: 18px; }
 .t-chart .side .small { margin-top: 14px; color: var(--mq-muted); }
-.t-chart .source, .t-table .source { left: 72px; bottom: 62px; }
+.t-table .source { left: 72px; bottom: 62px; }
 
 /* ---------------------------------------------------------------- table */
 .t-table table { width: 100%; border-collapse: collapse; font-size: 18.5px; }
