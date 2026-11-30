@@ -63,6 +63,8 @@ export class Pipeline {
       throw e;
     }
     if (!st.isFile()) return st.isSymbolicLink() ? "skip: symlink" : "skip: not a file";
+    // Only our own files: in sticky /tmp nobody else can then swap or relink the path under us.
+    if (process.getuid && st.uid !== process.getuid()) return "skip: owned by another user";
     if (st.size === 0 || st.size > MAX_SIZE) return `skip: size ${st.size}`;
     if (!force && st.mtimeMs < sinceMs) return "skip: older than since";
     const prev = (await this.entries())[absPath];
