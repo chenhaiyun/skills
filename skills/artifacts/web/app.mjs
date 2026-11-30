@@ -9,7 +9,8 @@ const MD_RENDER_MAX = 2 * 1024 * 1024;
 const PRESIGN_SECONDS = 300;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 10;
-// All clients together: a client that varies X-Forwarded-For or its IP still hits this.
+// All clients together: past this, wrong passwords wait 5x longer. A slowdown, not a lockout, so nobody can
+// lock the owner out by failing on purpose; a client varying its IP or X-Forwarded-For still gets slowed.
 const LOGIN_MAX_FAILURES_TOTAL = 100;
 
 // The app's own pages: inline script and style only, previews in same-origin (sandboxed) iframes. Videos, and files
@@ -89,8 +90,8 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
     for (const [ip, a] of attempts) if (t - a.since >= LOGIN_WINDOW_MS) attempts.delete(ip);
     const ip = clientIp(req);
     const a = attempts.get(ip) ?? { count: 0, since: t };
-    const total = [...attempts.values()].reduce((n, x) => n + x.count, 0);
-    if (a.count >= LOGIN_MAX_FAILURES || total >= LOGIN_MAX_FAILURES_TOTAL) {
+    const busy = [...attempts.values()].reduce((n, x) => n + x.count, 0) >= LOGIN_MAX_FAILURES_TOTAL;
+    if (a.count >= LOGIN_MAX_FAILURES) {
       const retry = Math.ceil((a.since + LOGIN_WINDOW_MS - t) / 1000);
       return html(res, 429, loginPage({ error: '失败次数太多，请 15 分钟后再试', next }), { 'Retry-After': String(retry) });
     }
@@ -98,7 +99,7 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
     a.count++;
     attempts.set(ip, a);
     if (!(await verifyPassword(form.get('password') ?? '', passwordHash))) {
-      await new Promise((r) => setTimeout(r, failDelayMs));
+      await new Promise((r) => setTimeout(r, busy ? failDelayMs * 5 : failDelayMs));
       return html(res, 401, loginPage({ error: '密码不对', next }));
     }
     attempts.delete(ip);
