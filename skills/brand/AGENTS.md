@@ -1,4 +1,4 @@
-# mingfeiq-brand: developer notes
+# brand: developer notes
 
 Paths are relative to this skill's folder. `$PY` is the Python that `bash setup.sh` prints.
 
