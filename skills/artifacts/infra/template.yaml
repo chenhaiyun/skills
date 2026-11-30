@@ -1,0 +1,176 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: artifacts - archive of agent artifacts (S3) with a search and preview site (Lambda Web Function)
+
+# Deployed by `artifacts deploy` in two passes: the first creates the bucket (CodeVersion empty),
+# the CLI uploads code/web.zip, the second pass creates the revision and endpoint from that version.
+
+Parameters:
+  CodeVersion:
+    Type: String
+    Default: ""
+    Description: S3 version id of code/web.zip; empty on the first pass
+  PasswordHash:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: scrypt hash of the site password (scrypt:<saltHex>:<hashHex>)
+
+Conditions:
+  HasCode: !Not [!Equals [!Ref CodeVersion, ""]]
+
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub artifacts-${AWS::AccountId}-${AWS::Region}
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: abort-incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt Bucket.Arn
+              - !Sub ${Bucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  # Attach to the role or user of every dev machine that runs `artifacts install`.
+  WriterPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: Lets a dev machine archive artifacts (S3 read and write, Bedrock descriptions)
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - s3:ListBucket
+              - s3:ListBucketVersions
+            Resource: !GetAtt Bucket.Arn
+          - Effect: Allow
+            Action:
+              - s3:GetObject
+              - s3:GetObjectVersion
+              - s3:PutObject
+            Resource: !Sub ${Bucket.Arn}/*
+          - Effect: Allow
+            Action:
+              - bedrock:InvokeModel
+            Resource:
+              - arn:aws:bedrock:*::foundation-model/*
+              - !Sub arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/*
+          - Effect: Allow
+            Action: cloudformation:DescribeStacks
+            Resource: !Ref AWS::StackId
+
+  WebRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: read-artifacts
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource:
+                  - !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/web/${AWS::StackName}:*
+                  - !Sub arn:aws:logs:*:${AWS::AccountId}:log-group:/aws/lambda/web/${AWS::StackName}.local:*
+              - Effect: Allow
+                Action:
+                  - s3:ListBucket
+                  - s3:ListBucketVersions
+                Resource: !GetAtt Bucket.Arn
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:GetObjectVersion
+                Resource: !Sub ${Bucket.Arn}/*
+
+  WebFunction:
+    Type: AWS::Lambda::WebFunction
+    Properties:
+      FunctionName: !Ref AWS::StackName
+
+  WebRevision:
+    Type: AWS::Lambda::WebFunctionRevision
+    Condition: HasCode
+    Properties:
+      FunctionName: !Ref WebFunction
+      Description: !Sub code/web.zip ${CodeVersion}
+      BuildConfig:
+        CodeConfig:
+          S3Object:
+            Bucket: !Ref Bucket
+            Key: code/web.zip
+            VersionId: !Ref CodeVersion
+        RuntimeConfig:
+          Runtime: nodejs24.x
+      ServiceConfig:
+        ExecutionRoleArn: !GetAtt WebRole.Arn
+        TimeoutSeconds: 30
+        EnvironmentVariables:
+          AWS_LAMBDA_NODEJS_ENTRYPOINT: web/index.js
+          BUCKET: !Ref Bucket
+          PASSWORD_HASH: !Ref PasswordHash
+
+  WebEndpoint:
+    Type: AWS::Lambda::WebFunctionEndpoint
+    Condition: HasCode
+    Properties:
+      FunctionName: !Ref WebFunction
+      EndpointName: web
+      EndpointType: HomeRegion
+      AuthType: ApplicationManaged
+      RevisionWeights:
+        - RevisionId: !GetAtt WebRevision.RevisionId
+          Weight: 100
+
+Outputs:
+  BucketName:
+    Value: !Ref Bucket
+  WriterPolicyArn:
+    Value: !Ref WriterPolicy
+  Url:
+    Condition: HasCode
+    Value: !Sub https://${WebEndpoint.DomainName}
