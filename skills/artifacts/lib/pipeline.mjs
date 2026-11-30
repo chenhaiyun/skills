@@ -1,0 +1,146 @@
+// One file through the pipeline: filter, upload, preview, context, description, index entry.
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { findContext } from "./context.mjs";
+import { describe, excerpt } from "./describe.mjs";
+import { gitInfo } from "./git.mjs";
+import { officeToPdf } from "./media.mjs";
+import { CONTENT_TYPES, MAX_SIZE, classify, fileKey, previewKey } from "./rules.mjs";
+import { readIndex, updateIndex } from "./index-store.mjs";
+
+/** The model's tags minus ones that only repeat a metadata field (project, extension, type). */
+function topicTags(tags = [], fields) {
+  const skip = new Set(fields.filter(Boolean).map((f) => f.toLowerCase()));
+  return tags.filter((t) => !skip.has(String(t).toLowerCase()));
+}
+
+async function sha256(file) {
+  const h = createHash("sha256");
+  for await (const chunk of createReadStream(file)) h.update(chunk);
+  return h.digest("hex");
+}
+
+async function put(s3, bucket, key, file, size, contentType, sha) {
+  const r = await s3.send(new PutObjectCommand({
+    Bucket: bucket, Key: key, Body: createReadStream(file), ContentLength: size,
+    ContentType: contentType, Metadata: sha ? { sha256: sha } : undefined,
+  }));
+  return r.VersionId;
+}
+
+/**
+ * The pipeline for one machine. `ctx`: {s3, bedrock, bucket, machine, model, region, log}.
+ * Keeps a cached copy of this machine's index to decide quickly what is already archived.
+ */
+export class Pipeline {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.index = null;
+  }
+
+  async entries() {
+    if (!this.index) this.index = (await readIndex(this.ctx.s3, this.ctx.bucket, this.ctx.machine)).doc;
+    return this.index.items;
+  }
+
+  /**
+   * Archive absPath if it is a new or changed artifact. Returns "uploaded" or "skip: <reason>".
+   * opts.sinceMs: ignore files modified before it (skipped when opts.force).
+   */
+  async process(absPath, { sinceMs = 0, force = false } = {}) {
+    const { s3, bucket, machine, log } = this.ctx;
+    const kind = classify(absPath);
+    if (!kind) return "skip: not an artifact type";
+    let st;
+    try {
+      st = await fs.stat(absPath);
+    } catch (e) {
+      if (e.code === "ENOENT") return "skip: gone";
+      throw e;
+    }
+    if (!st.isFile()) return "skip: not a file";
+    if (st.size === 0 || st.size > MAX_SIZE) return `skip: size ${st.size}`;
+    if (!force && st.mtimeMs < sinceMs) return "skip: older than since";
+    const prev = (await this.entries())[absPath];
+    const mtime = new Date(st.mtimeMs).toISOString();
+    if (prev && prev.size === st.size && prev.mtime === mtime) return "skip: unchanged";
+
+    const git = await gitInfo(absPath);
+    if (git.tracked) return "skip: tracked by git";
+    const sha = await sha256(absPath);
+    if (prev?.sha256 === sha) {
+      await this.save(absPath, (e) => { e.mtime = mtime; });
+      return "skip: same content";
+    }
+
+    const key = fileKey(machine, absPath);
+    const versionId = await put(s3, bucket, key, absPath, st.size, CONTENT_TYPES[kind.ext], sha);
+    log(`uploaded ${absPath}`);
+
+    const errors = [];
+    let preview = null;
+    let previewPdf = null;
+    // A dot directory, so the watcher on /tmp ignores our own scratch files.
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-"));
+    try {
+      if (kind.type === "office") {
+        try {
+          previewPdf = await officeToPdf(absPath, tmp);
+          const pst = await fs.stat(previewPdf);
+          preview = previewKey(machine, absPath);
+          await put(s3, bucket, preview, previewPdf, pst.size, "application/pdf");
+        } catch (e) {
+          errors.push(`preview: ${e.message}`);
+        }
+      }
+      let context = null;
+      try {
+        context = await findContext(absPath);
+      } catch (e) {
+        errors.push(`context: ${e.message}`);
+      }
+      let desc = { title: null, description: null, tags: [] };
+      try {
+        desc = await describe(
+          { path: absPath, type: kind.type, ext: kind.ext, project: git.project, prompt: context?.prompt ?? null, note: prev?.note ?? "", previewPdf },
+          { client: this.ctx.bedrock, model: this.ctx.model, region: this.ctx.region },
+        );
+      } catch (e) {
+        errors.push(`describe: ${e.message}`);
+      }
+      for (const err of errors) log(`${absPath}: ${err}`);
+      let text = null;
+      try {
+        text = await excerpt(absPath, kind.type);
+      } catch (e) {
+        errors.push(`excerpt: ${e.message}`);
+      }
+
+      await this.save(absPath, (e) => Object.assign(e, {
+        key, path: absPath, machine, name: path.basename(absPath), type: kind.type, ext: kind.ext,
+        size: st.size, mtime, uploaded: new Date().toISOString(), sha256: sha, versionId,
+        versions: (e.versions ?? 0) + 1,
+        project: git.project, branch: git.branch,
+        agent: context?.agent ?? null, session: context?.session ?? null, prompt: context?.prompt ?? null,
+        title: desc.title, description: desc.description, tags: topicTags(desc.tags, [git.project, kind.ext, kind.type]),
+        note: e.note ?? "", excerpt: text, preview, errors,
+      }));
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+    return "uploaded";
+  }
+
+  /** Change one entry in this machine's index (created when missing). */
+  async save(absPath, change) {
+    this.index = await updateIndex(this.ctx.s3, this.ctx.bucket, this.ctx.machine, async (doc) => {
+      const e = doc.items[absPath] ?? {};
+      await change(e);
+      doc.items[absPath] = e;
+    });
+  }
+}
