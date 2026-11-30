@@ -109,10 +109,9 @@ def s_chart(c: Ctx, d, i):
     side_html = (f'<div class="side"><div class="stat">{html.escape(str(side["value"]))}</div>'
                  f'<h3 class="heading">{hl(side["label"])}</h3>'
                  + (f'<p class="small">{hl(side["text"])}</p>' if side.get("text") else "") + "</div>") if side else ""
-    src = f'<div class="abs caption source">来源：{html.escape(str(d["source"]))}</div>' if d.get("source") else ""
     return slide("t-chart", c.chrome(i, False) + c.head(d)
                  + f'<div class="abs content"><div class="plot">{chart_slot(d, where=f"slide {i}")}</div>'
-                 f'{side_html}</div>{src}')
+                 f'{side_html}</div>')
 
 
 def s_table(c: Ctx, d, i):

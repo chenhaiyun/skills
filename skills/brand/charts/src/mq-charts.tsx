@@ -1,10 +1,12 @@
 /**
- * MingfeiQ chart bundle: renders brand charts with shadcn/ui <Chart> (Recharts).
+ * MingfeiQ chart bundle: every chart is a shadcn/ui chart block from ui.shadcn.com/charts
+ * (a <Card> around a <ChartContainer>), coloured with the brand tokens.
  *
  * Host page contract
  *   - load tokens/tokens.css (provides the --mq-* colours and fonts)
  *   - load dist/mq-charts.css + dist/mq-charts.js
  *   - add <div data-mq-chart style="height:320px"><script type="application/json">{spec}</script></div>
+ *     The card fills that box; its font-size sets the type size (the card text is in em).
  *   Charts mount on DOMContentLoaded; window.MQ_CHARTS_READY becomes true once every chart has drawn
  *   or failed. Failures (bad spec, render error, nothing drawn within 5 s) are listed in
  *   window.MQ_CHARTS_ERRORS, and the Python builders stop on them, so a broken chart never ships.
@@ -14,9 +16,23 @@
  *   type: "bar" | "line" | "area" | "pie" | "radar"
  *   categories: string[]                 x-axis labels, or pie slice names
  *   series: { name: string, values: number[] }[]
+ *   card?: { title?, description? }     CardHeader text
+ *   source?: string                      CardFooter text, shown as 来源：<source>
  *   stacked?, horizontal? (bar), labels? (value labels), unit? ("%"), yAxis? (show value axis)
  *   highlight?: "last" | number          single-series bar: emphasise one bar, mute the rest
  *   donut? (pie, default true), center?: { value, label } (donut centre text)
+ *
+ * Each chart type follows the official block named next to it, prop for prop. The deliberate
+ * differences, all because categories here are Chinese labels, not three-letter month names, and
+ * the same card is printed in PDF and PPT:
+ *   - no tickFormatter slice; horizontal bars size the category axis to the longest label (margin
+ *     left 0, not -20), and line/area widen the side margins to half of it and keep the first and
+ *     last tick (interval="preserveStartEnd"), so no label is cut
+ *   - label and centre-text sizes follow the card's font size instead of fixed px
+ *   - the plot fills the card instead of a fixed aspect ratio; pie slice strokes use the card colour
+ *   - area charts are not stacked (chart-area-gradient stacks its two series; stacking would change
+ *     what the reader compares)
+ *   - several series always get a legend, since PDF and PPT have no tooltip
  */
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -41,6 +57,7 @@ import {
   YAxis,
 } from "recharts"
 
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   ChartContainer,
   ChartLegend,
@@ -55,6 +72,8 @@ export type ChartSpec = {
   type: "bar" | "line" | "area" | "pie" | "radar"
   categories: string[]
   series: { name: string; values: number[] }[]
+  card?: { title?: string; description?: string }
+  source?: string
   stacked?: boolean
   horizontal?: boolean
   labels?: boolean
@@ -93,134 +112,187 @@ function useSeries(spec: ChartSpec) {
   }, [spec])
 }
 
-function MQChart({ spec }: { spec: ChartSpec }) {
+/** The block's <Card>: header from spec.card, footer from spec.source, the chart in between. */
+function ChartCard({ spec, children }: { spec: ChartSpec; children: React.ReactNode }) {
+  const round = spec.type === "pie" || spec.type === "radar"  // centred header, as in the pie/radar blocks
+  const { title, description } = spec.card ?? {}
+  return (
+    <Card className="h-full gap-[1em] py-[1em] text-[1em] [--card-spacing:1.15em]">
+      {(title || description) && (
+        <CardHeader className={round ? "items-center text-center" : undefined}>
+          {title && <CardTitle className="text-[1.15em]">{title}</CardTitle>}
+          {description && <CardDescription className="text-[0.9em]">{description}</CardDescription>}
+        </CardHeader>
+      )}
+      <CardContent className="min-h-0 flex-1">{children}</CardContent>
+      {spec.source && (
+        <CardFooter className={`flex-col gap-[0.5em] py-[0.8em] text-[0.85em] ${round ? "items-center" : "items-start"}`}>
+          <div className="leading-none text-muted-foreground">来源：{spec.source}</div>
+        </CardFooter>
+      )}
+    </Card>
+  )
+}
+
+/** Display width of the longest category in px: CJK glyphs count as one em, the rest as 0.6. */
+function labelWidth(categories: string[], px: number) {
+  const em = Math.max(...categories.map((c) => Array.from(c).reduce((n, ch) => n + (/[\u2e80-\uffff]/.test(ch) ? 1 : 0.6), 0)))
+  return Math.ceil(em * px)
+}
+
+function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
   const animate = !window.MQ_STATIC && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
   const { config, data, keys } = useSeries(spec)
   const uid = React.useId().replace(/:/g, "")
   const multi = keys.length > 1
   const fmt = (v: unknown) => (v == null ? "" : `${v}${spec.unit ?? ""}`)
-  const containerClass = "aspect-auto h-full w-full"
+  const fill = "aspect-auto h-full w-full"
   const legend = multi ? <ChartLegend content={<ChartLegendContent />} /> : null
+  const side = Math.max(12, labelWidth(spec.categories, fontPx) / 2 + 4)
   const valueAxis = spec.yAxis ? (
     <YAxis tickLine={false} axisLine={false} tickMargin={8} width={44} tickFormatter={fmt} />
   ) : null
 
   if (spec.type === "bar") {
+    // chart-bar-default / -label / -multiple / -stacked / -horizontal; highlight colours cells like chart-bar-mixed
     const hi =
       spec.highlight === "last" ? data.length - 1 : typeof spec.highlight === "number" ? spec.highlight : null
     const horizontal = !!spec.horizontal
+    const corner = horizontal ? 5 : multi ? 4 : 8
+    const stackRadius = (j: number): number | [number, number, number, number] => {
+      if (j === keys.length - 1) return horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]
+      if (j === 0) return horizontal ? [4, 0, 0, 4] : [0, 0, 4, 4]
+      return 0
+    }
     return (
-      <ChartContainer config={config} className={containerClass}>
+      <ChartContainer config={config} className={fill}>
         <BarChart
           accessibilityLayer
           data={data}
           layout={horizontal ? "vertical" : "horizontal"}
-          margin={{ top: spec.labels && !horizontal ? 24 : 8, right: spec.labels && horizontal ? 48 : 8, left: 0, bottom: 0 }}
+          margin={horizontal ? { left: 0, right: spec.labels ? 40 : 0 } : spec.labels ? { top: 20 } : undefined}
         >
-          <CartesianGrid vertical={horizontal} horizontal={!horizontal} />
+          {!horizontal && <CartesianGrid vertical={false} />}
           {horizontal ? (
             <>
               <XAxis type="number" hide />
-              <YAxis dataKey="category" type="category" tickLine={false} axisLine={false} tickMargin={10} width={88} />
+              <YAxis
+                dataKey="category"
+                type="category"
+                tickLine={false}
+                tickMargin={10}
+                axisLine={false}
+                width={labelWidth(spec.categories, fontPx) + 22}
+              />
             </>
           ) : (
             <>
-              <XAxis dataKey="category" tickLine={false} axisLine={false} tickMargin={10} interval="preserveStartEnd" />
+              <XAxis dataKey="category" tickLine={false} tickMargin={10} axisLine={false} />
               {valueAxis}
             </>
           )}
-          <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel={!multi} />} />
+          <ChartTooltip
+            cursor={false}
+            content={<ChartTooltipContent hideLabel={!multi || spec.stacked} indicator={multi && !spec.stacked ? "dashed" : "dot"} />}
+          />
           {legend}
-          {keys.map((k, j) => {
-            const last = j === keys.length - 1
-            const radius: number | [number, number, number, number] = spec.stacked
-              ? last
-                ? horizontal ? [0, 6, 6, 0] : [6, 6, 0, 0]
-                : 0
-              : 6
-            return (
-              <Bar
-                key={k}
-                dataKey={k}
-                fill={`var(--color-${k})`}
-                radius={radius}
-                stackId={spec.stacked ? "a" : undefined}
-                isAnimationActive={animate}
-              >
-                {hi !== null && !multi &&
-                  data.map((_, i) => <Cell key={i} fill={i === hi ? `var(--color-${k})` : "var(--chart-muted)"} />)}
-                {spec.labels && (!spec.stacked || last) && (
-                  <LabelList
-                    dataKey={k}
-                    position={horizontal ? "right" : "top"}
-                    offset={8}
-                    className="fill-foreground"
-                    formatter={fmt}
-                  />
-                )}
-              </Bar>
-            )
-          })}
+          {keys.map((k, j) => (
+            <Bar
+              key={k}
+              dataKey={k}
+              fill={`var(--color-${k})`}
+              radius={spec.stacked ? stackRadius(j) : corner}
+              stackId={spec.stacked ? "a" : undefined}
+              isAnimationActive={animate}
+            >
+              {hi !== null && !multi &&
+                data.map((_, i) => <Cell key={i} fill={i === hi ? `var(--color-${k})` : "var(--chart-muted)"} />)}
+              {spec.labels && (!spec.stacked || j === keys.length - 1) && (
+                <LabelList
+                  dataKey={k}
+                  position={horizontal ? "right" : "top"}
+                  offset={horizontal ? 8 : 12}
+                  className="fill-foreground"
+                  formatter={fmt}
+                />
+              )}
+            </Bar>
+          ))}
         </BarChart>
       </ChartContainer>
     )
   }
 
-  if (spec.type === "line" || spec.type === "area") {
-    const Chart = spec.type === "line" ? LineChart : AreaChart
+  if (spec.type === "line") {
+    // single series: chart-line-dots (+ chart-line-label); several: chart-line-multiple
     return (
-      <ChartContainer config={config} className={containerClass}>
-        <Chart accessibilityLayer data={data} margin={{ top: spec.labels ? 24 : 8, left: 12, right: 12, bottom: 0 }}>
+      <ChartContainer config={config} className={fill}>
+        <LineChart accessibilityLayer data={data} margin={{ top: spec.labels ? 20 : 5, left: side, right: side }}>
           <CartesianGrid vertical={false} />
-          <XAxis dataKey="category" tickLine={false} axisLine={false} tickMargin={10} interval="preserveStartEnd" />
+          <XAxis dataKey="category" tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd" />
           {valueAxis}
-          <ChartTooltip cursor={false} content={<ChartTooltipContent indicator={spec.type === "line" ? "line" : "dot"} />} />
+          <ChartTooltip
+            cursor={false}
+            content={<ChartTooltipContent hideLabel={!multi} indicator={spec.labels && !multi ? "line" : "dot"} />}
+          />
           {legend}
-          {spec.type === "area" && (
-            <defs>
-              {keys.map((k) => (
-                <linearGradient key={k} id={`${uid}-${k}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={`var(--color-${k})`} stopOpacity={0.7} />
-                  <stop offset="95%" stopColor={`var(--color-${k})`} stopOpacity={0.08} />
-                </linearGradient>
-              ))}
-            </defs>
-          )}
-          {keys.map((k, j) =>
-            spec.type === "line" ? (
-              <Line
-                key={k}
-                dataKey={k}
-                type="monotone"
-                stroke={`var(--color-${k})`}
-                strokeWidth={2.5}
-                dot={{ fill: `var(--color-${k})`, r: 3.5 }}
-                activeDot={{ r: 6 }}
-                isAnimationActive={animate}
-              >
-                {spec.labels && j === 0 && (
-                  <LabelList position="top" offset={10} className="fill-foreground" formatter={fmt} />
-                )}
-              </Line>
-            ) : (
-              <Area
-                key={k}
-                dataKey={k}
-                type="monotone"
-                fill={`url(#${uid}-${k})`}
-                stroke={`var(--color-${k})`}
-                strokeWidth={2}
-                stackId={spec.stacked ? "a" : undefined}
-                isAnimationActive={animate}
-              />
-            )
-          )}
-        </Chart>
+          {keys.map((k, j) => (
+            <Line
+              key={k}
+              dataKey={k}
+              type={multi ? "monotone" : "natural"}
+              stroke={`var(--color-${k})`}
+              strokeWidth={2}
+              dot={multi ? false : { fill: `var(--color-${k})` }}
+              activeDot={{ r: 6 }}
+              isAnimationActive={animate}
+            >
+              {spec.labels && j === 0 && (
+                <LabelList position="top" offset={12} className="fill-foreground" formatter={fmt} />
+              )}
+            </Line>
+          ))}
+        </LineChart>
+      </ChartContainer>
+    )
+  }
+
+  if (spec.type === "area") {
+    // chart-area-gradient
+    return (
+      <ChartContainer config={config} className={fill}>
+        <AreaChart accessibilityLayer data={data} margin={{ left: side, right: side }}>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey="category" tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd" />
+          {valueAxis}
+          <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
+          {legend}
+          <defs>
+            {keys.map((k) => (
+              <linearGradient key={k} id={`${uid}-${k}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="5%" stopColor={`var(--color-${k})`} stopOpacity={0.8} />
+                <stop offset="95%" stopColor={`var(--color-${k})`} stopOpacity={0.1} />
+              </linearGradient>
+            ))}
+          </defs>
+          {keys.map((k) => (
+            <Area
+              key={k}
+              dataKey={k}
+              type="natural"
+              fill={`url(#${uid}-${k})`}
+              fillOpacity={0.4}
+              stroke={`var(--color-${k})`}
+              isAnimationActive={animate}
+            />
+          ))}
+        </AreaChart>
       </ChartContainer>
     )
   }
 
   if (spec.type === "pie") {
+    // donut: chart-pie-donut-text; legend: chart-pie-legend
     const s = spec.series[0]
     const pieConfig: ChartConfig = { value: { label: s.name } }
     const pieData = spec.categories.map((name, i) => {
@@ -229,51 +301,56 @@ function MQChart({ spec }: { spec: ChartSpec }) {
     })
     const donut = spec.donut ?? true
     return (
-      <ChartContainer config={pieConfig} className={containerClass}>
+      <ChartContainer config={pieConfig} className={fill}>
         <PieChart>
           <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel nameKey="key" />} />
           <Pie
             data={pieData}
             dataKey="value"
             nameKey="key"
-            innerRadius={donut ? "58%" : 0}
-            outerRadius="88%"
-            strokeWidth={3}
-            stroke="var(--background)"
+            innerRadius={donut ? "48%" : 0}
+            strokeWidth={5}
+            stroke="var(--card)"
             isAnimationActive={animate}
           >
             {donut && spec.center && (
               <Label
                 content={({ viewBox }) => {
-                  if (!viewBox || !("cx" in viewBox)) return null
-                  const { cx, cy } = viewBox as { cx: number; cy: number }
-                  return (
-                    <text x={cx} y={cy} textAnchor="middle" dominantBaseline="middle">
-                      <tspan x={cx} y={cy - 4} className="fill-foreground text-[2.2em] font-bold">
-                        {spec.center!.value}
-                      </tspan>
-                      {spec.center!.label && (
-                        <tspan x={cx} y={cy + 22} className="fill-muted-foreground">
-                          {spec.center!.label}
+                  if (viewBox && "cx" in viewBox && "cy" in viewBox) {
+                    const { cx = 0, cy = 0 } = viewBox
+                    return (
+                      <text x={cx} y={cy} textAnchor="middle" dominantBaseline="middle">
+                        <tspan x={cx} y={cy} className="fill-foreground text-[2.5em] font-bold">
+                          {spec.center!.value}
                         </tspan>
-                      )}
-                    </text>
-                  )
+                        {spec.center!.label && (
+                          <tspan x={cx} y={cy + fontPx * 2.8} className="fill-muted-foreground">
+                            {spec.center!.label}
+                          </tspan>
+                        )}
+                      </text>
+                    )
+                  }
+                  return null
                 }}
               />
             )}
           </Pie>
-          <ChartLegend content={<ChartLegendContent nameKey="key" />} className="flex-wrap gap-2" />
+          <ChartLegend
+            content={<ChartLegendContent nameKey="key" />}
+            className="-translate-y-2 flex-wrap gap-2 *:basis-1/4 *:justify-center"
+          />
         </PieChart>
       </ChartContainer>
     )
   }
 
   if (spec.type === "radar") {
+    // single series: chart-radar-dots; several: chart-radar-multiple + chart-radar-legend
     return (
-      <ChartContainer config={config} className={containerClass}>
-        <RadarChart data={data} outerRadius="72%">
-          <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
+      <ChartContainer config={config} className={fill}>
+        <RadarChart data={data}>
+          <ChartTooltip cursor={false} content={<ChartTooltipContent indicator={multi ? "line" : "dot"} />} />
           <PolarAngleAxis dataKey="category" />
           <PolarGrid />
           {legend}
@@ -282,9 +359,8 @@ function MQChart({ spec }: { spec: ChartSpec }) {
               key={k}
               dataKey={k}
               fill={`var(--color-${k})`}
-              fillOpacity={j === 0 ? 0.55 : 0.25}
-              stroke={`var(--color-${k})`}
-              strokeWidth={2}
+              fillOpacity={j === 0 ? 0.6 : undefined}
+              dot={multi ? undefined : { r: 4, fillOpacity: 1 }}
               isAnimationActive={animate}
             />
           ))}
@@ -338,7 +414,9 @@ function mount(el: HTMLElement, spec?: ChartSpec) {
   }
   root.render(
     <Boundary el={el}>
-      <MQChart spec={s} />
+      <ChartCard spec={s}>
+        <MQChart spec={s} fontPx={parseFloat(getComputedStyle(el).fontSize) * 0.85} />
+      </ChartCard>
     </Boundary>
   )
 }

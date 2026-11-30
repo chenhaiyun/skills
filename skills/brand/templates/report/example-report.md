@@ -30,7 +30,9 @@ footer: 品牌色对比度检查
 {"chart": "hbar",
  "categories": ["松烟", "灰绿", "暗金", "蓝", "赭红", "灰"],
  "series": [{"name": "对白底的对比度", "values": [{{contrast:color.chart.0|#FFFFFF}}, {{contrast:color.chart.1|#FFFFFF}}, {{contrast:color.chart.2|#FFFFFF}}, {{contrast:color.chart.3|#FFFFFF}}, {{contrast:color.chart.4|#FFFFFF}}, {{contrast:color.chart.5|#FFFFFF}}]}],
- "highlight": 0, "labels": true}
+ "highlight": 0, "labels": true,
+ "card": {"title": "图表色对白底的对比度", "description": "正文文字至少要 4.5:1"},
+ "source": "按 WCAG 2.1 的相对亮度公式计算"}
 ```
 
 ## 主色色阶
@@ -40,7 +42,9 @@ footer: 品牌色对比度检查
 ```chart
 {"chart": "line", "categories": ["50", "100", "200", "300", "400", "500", "600", "700", "800", "900"],
  "series": [{"name": "对白底的对比度", "values": [{{contrast:color.primary-scale.50|#FFFFFF}}, {{contrast:color.primary-scale.100|#FFFFFF}}, {{contrast:color.primary-scale.200|#FFFFFF}}, {{contrast:color.primary-scale.300|#FFFFFF}}, {{contrast:color.primary-scale.400|#FFFFFF}}, {{contrast:color.primary-scale.500|#FFFFFF}}, {{contrast:color.primary-scale.600|#FFFFFF}}, {{contrast:color.primary-scale.700|#FFFFFF}}, {{contrast:color.primary-scale.800|#FFFFFF}}, {{contrast:color.primary-scale.900|#FFFFFF}}]}],
- "yAxis": true}
+ "yAxis": true,
+ "card": {"title": "主色色阶对白底的对比度", "description": "色阶 50 到 900"},
+ "source": "按 WCAG 2.1 的相对亮度公式计算"}
 ```
 
 ## 深色背景

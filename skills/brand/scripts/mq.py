@@ -66,7 +66,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 # Every field a slide type reads (templates/deck/README.md); a typo would otherwise vanish silently.
-CHART = {"chart", "categories", "series", "highlight", "labels", "unit", "yAxis", "center", "donut", "native"}
+CHART = {"chart", "categories", "series", "highlight", "labels", "unit", "yAxis", "center", "donut", "native", "card"}
 SLIDE_FIELDS = {
     "cover": ({"title"}, {"kicker", "subtitle", "author", "date", "panel_text"}),
     "agenda": ({"items"}, {"title", "kicker"}),

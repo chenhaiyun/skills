@@ -5,6 +5,7 @@
 /* Hallmark · dismissed 40 · .t-table th renders #1F4D3F on #EFF3F2 at 8.6:1; the static read took --mq-primary-text from the dark block */
 /* Hallmark · dismissed 41 · .slide.dark and .t-cards .card render light --mq-surface or dark --mq-bg with --mq-fg set; the static read took the [data-theme="dark"] values for both */
 /* Hallmark · dismissed 59 · the 13 "sections" are 16:9 slides of one deck, each a fixed page, not sections of a scrolling page */
+/* Hallmark · dismissed F18 · data-slot="card-header" and data-slot="card-title" are the shadcn Card around each chart: shadcn marks its component parts with data-slot, and these hold the chart title text, not an image */
 /* MingfeiQ deck (HTML + PDF). Canvas 1280 × 720 px = 13.333 × 7.5 in, same grid as the PPTX builder. */
 @import url("../../tokens/tokens.css");
 
@@ -121,11 +122,11 @@ a:active { opacity: .72; }
 .t-chart .content { display: flex; gap: 48px; }
 .t-chart .plot { flex: 2; min-width: 0; display: flex; flex-direction: column; }
 .t-chart .plot .mq-chart-slot { flex: 1; min-height: 0; }
-.t-chart .mq-chart [data-slot="chart"] { font-size: 16px; }
+.t-chart .mq-chart { font-size: 18px; }
 .t-chart .side { flex: 1; padding-top: 24px; }
 .t-chart .side .heading { font-size: 24px; margin-top: 18px; }
 .t-chart .side .small { margin-top: 14px; color: var(--mq-muted); }
-.t-chart .source, .t-table .source { left: 72px; bottom: 62px; }
+.t-table .source { left: 72px; bottom: 62px; }
 
 /* ---------------------------------------------------------------- table */
 .t-table table { width: 100%; border-collapse: collapse; font-size: 18.5px; }

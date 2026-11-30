@@ -5,6 +5,7 @@
 /* Hallmark · dismissed 40 · th renders #1F4D3F on #EFF3F2 at 8.6:1 and .dont span #C4472D on #FFFFFF at 4.9:1; the static read took --mq-primary-text and --mq-surface from the dark block */
 /* Hallmark · dismissed 41 · blockquote and .bg-dark set color; blockquote sits on the light --mq-tint, the L 23% value is the [data-theme="dark"] tint */
 /* Hallmark · reworded "中性色：浅色模式 / 深色模式" to "浅色和深色中性色" · copy_lint colon-reveal names colon headings */
+/* Hallmark · dismissed F18 · data-slot="card-header" and data-slot="card-title" are the shadcn Card around each chart: shadcn marks its component parts with data-slot, and these hold the chart title text, not an image */
 /* MingfeiQ report stylesheet (A4 PDF + web). Colours and fonts come from tokens.css. */
 @import url("../../tokens/tokens.css");
 
@@ -115,8 +116,7 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
 .stats span { display: block; font-size: 8.5pt; color: var(--mq-muted); margin-top: 1.5mm; line-height: 1.5; }
 
 /* shadcn charts: ```chart blocks become <div class="mq-chart-slot" data-mq-chart> (rendered by charts/dist) */
-.mq-chart-slot { height: 64mm; margin: 5mm 0 2mm; break-inside: avoid; }
-.mq-chart-slot [data-slot="chart"] { font-size: 7.5pt; }
+.mq-chart-slot { height: 80mm; margin: 5mm 0 2mm; break-inside: avoid; font-size: 8.5pt; }
 
 /* colour swatches (brand guide): <div class="swatches"><div style="--c:var(--mq-primary)"><b>Primary</b><code>value</code><span>usage</span></div></div> */
 .swatches { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 3mm; margin: 4mm 0 6mm; break-inside: avoid; }
@@ -185,8 +185,7 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
   .mq-web .stats span { font-size: 13px; }
   .mq-web .stats > div { border-top-width: 3px; padding-top: 12px; }
   .mq-web pre { font-size: 13px; padding: 18px 22px; overflow-x: auto; }
-  .mq-web .mq-chart-slot { height: 320px; margin: 24px 0 8px; }
-  .mq-web .mq-chart-slot [data-slot="chart"] { font-size: 13px; }
+  .mq-web .mq-chart-slot { height: 400px; margin: 24px 0 8px; font-size: 15px; }
   .mq-web figcaption, .mq-web .caption { font-size: 13px; }
   .mq-web ul > li::before { width: 6px; height: 6px; left: -18px; }
   .mq-web ul, .mq-web ol { padding-left: 22px; }

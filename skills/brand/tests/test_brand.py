@@ -50,6 +50,16 @@ class CopyLint(unittest.TestCase):
         self.assertIn("warn:contact", found)
 
 
+    def test_chart_card_text_is_read_in_decks_and_reports(self):
+        chart = {"chart": "bar", "categories": ["a"], "series": [{"name": "s", "values": [1]}],
+                 "card": {"title": "t", "description": "示例数据"}, "source": "赋能"}
+        deck = {"slides": [{"type": "chart", "title": "x", **chart}]}
+        md = "# x\n\n```chart\n" + json.dumps(chart, ensure_ascii=False).replace("[1]", "[{{contrast:color.chart.0|#FFFFFF}}]") + "\n```\n"
+        for found in (lint_text(json.dumps(deck, ensure_ascii=False), ".json"), lint_text(md)):
+            self.assertIn("sample-note", found)
+            self.assertIn("slop-word", found)
+
+
 class Placeholders(unittest.TestCase):
     def test_contrast_and_values(self):
         self.assertEqual(brandlib.token_placeholders("{{contrast:#000000|#FFFFFF}}"), "21.0")
@@ -95,11 +105,19 @@ class Charts(unittest.TestCase):
         spec = htmlkit.normalize_chart({**self.base, "chart": "bar", "highlight": "last", "title": "x", "native": True})
         self.assertEqual(spec, {"type": "bar", **self.base, "highlight": "last"})
 
+    def test_card_text_reaches_the_renderer(self):
+        card = {"title": "季度营收", "description": "单位：万元"}
+        spec = htmlkit.normalize_chart({**self.base, "chart": "bar", "card": card, "source": "财务报表"})
+        self.assertEqual((spec["card"], spec["source"]), (card, "财务报表"))
+
     def test_bad_specs_stop(self):
         bad = [{**self.base, "chart": "donut"},
                {**self.base, "chart": "bar", "series": [{"name": "s", "values": [1]}]},
                {**self.base, "chart": "bar", "series": [{"name": "s", "values": [1, "2"]}]},
                {**self.base, "chart": "bar", "highlight": 2},
+               {**self.base, "chart": "bar", "card": "标题"},
+               {**self.base, "chart": "bar", "card": {"title": "x", "footer": "y"}},
+               {**self.base, "chart": "bar", "source": 3},
                {"chart": "bar", "categories": ["a"]}]
         for spec in bad:
             with self.assertRaises(SystemExit, msg=spec):

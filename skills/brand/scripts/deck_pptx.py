@@ -168,7 +168,7 @@ class Deck:
         self.blank = self.prs.slide_layouts[6]
         self.total = len(spec["slides"])
         self.footer = spec.get("footer", "")
-        self.charts = ChartRenderer(font_px=16)
+        self.charts = ChartRenderer(font_px=18)
 
     def new(self, th):
         s = self.prs.slides.add_slide(self.blank)
@@ -295,9 +295,10 @@ def s_chart(deck, d, idx):
     y0 = deck.heading(s, th, d)
     side = d.get("takeaway")
     cw = CW * (0.66 if side else 1.0)
-    bottom = 1.05 if d.get("source") else 0.85
+    native = bool(d.get("native"))
+    bottom = 1.05 if native and d.get("source") else 0.85  # a shadcn chart shows the source in its card footer
     ch_h = SH - y0 - 0.1 - bottom
-    if d.get("native"):
+    if native:
         cd = CategoryChartData()
         cd.categories = spec["categories"]
         for ser in spec["series"]:
@@ -316,7 +317,7 @@ def s_chart(deck, d, idx):
         text(s, x, y0 + 1.75, w, 0.5, side["label"], "heading", th["fg"], size=18)
         if side.get("text"):
             text(s, x, y0 + 2.35, w, 2.0, side["text"], "small", th["muted"])
-    if d.get("source"):
+    if native and d.get("source"):
         text(s, MX, SH - 0.9, CW, 0.25, "来源：" + d["source"], "caption", th["muted"])
 
 
