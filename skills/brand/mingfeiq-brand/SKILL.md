@@ -1,0 +1,82 @@
+---
+name: mingfeiq-brand
+description: MingfeiQ's brand visual system (墨绿·松烟 palette, Space Grotesk / Inter / 思源黑体, the MingfeiQ logo) plus the toolkit that turns one source into an on-brand PPT, HTML and PDF with shadcn charts. Use this whenever the user wants any document, deck, slides, proposal, 提案, 汇报, 演示稿, PPT, 报告, 周报, 白皮书, PDF, one-pager or HTML page that goes out under the MingfeiQ name, or asks for brand colours, logo files, fonts, chart styling or the brand guidelines, even if they don't say "brand" or "MingfeiQ", because the user's documents are always meant to share this look.
+---
+
+# MingfeiQ brand
+
+The user's personal tech and AI consulting brand. Everything they send out should look the same, so documents are never styled by hand here. The colours, fonts, layout, charts and copy rules all live in this skill's folder, and one command builds every format from one source.
+
+`<skill>` below means the folder this SKILL.md is in. Its location depends on how the skill was installed (a plugin cache, `~/.claude/skills/`, `~/.agents/skills/` …), so always build paths from it.
+
+## The look in one screen
+
+| | |
+|---|---|
+| Primary 松烟 | `#1f4d3f` (on dark backgrounds `#3f9d80`) |
+| Secondary 灰绿 / accent 暗金 | `#6e8f82` / `#c9a24a`, for graphics only, never text |
+| Neutrals | light bg `#f7f8f8`, text `#18201d`, muted `#5f736c`; dark bg `#0f1413` |
+| Chart order | `#1f4d3f` `#6e8f82` `#c9a24a` `#4b6f8f` `#b0674e` `#8c928e` |
+| Type | titles Space Grotesk Bold, body Inter, code JetBrains Mono, Chinese 思源黑体 (Noto Sans SC) |
+| Logo | `<skill>/logo/` has SVG and PNG; `logo-on-dark` on dark, `logo-white` on brand green, `mark` for small spaces |
+| Area | about 70% neutral, 20% dark, 10% brand colour, with at most 3 brand-colour accents a page |
+
+The values above were filled in from `<skill>/tokens/tokens.json` when the skill was built. The full guidelines are `references/brand-guidelines.md`, rendered for people as `<skill>/MingfeiQ-brand-guidelines.pdf`.
+
+## Making a document
+
+1. **Set up once per machine.** Run `bash <skill>/setup.sh`. It creates a Python venv, installs the dependencies, checks for Chromium, and prints the Python to use. It is idempotent, so run it again whenever you aren't sure. Use that Python for every command below; call it `$PY`.
+
+2. **Pick the source format by what the user is making.**
+   - Slides, a proposal, a pitch or anything the user calls a PPT: a JSON deck spec. The slide types and chart fields are in `<skill>/templates/deck/README.md`, and `<skill>/templates/deck/example-deck.json` uses every type.
+   - A report, memo or guide: Markdown. The syntax is in the docstring of `<skill>/scripts/report.py`, and `<skill>/templates/report/example-report.md` is a worked example.
+   - Only when the user asks for slides or a PPT as well as the report, write a deck spec too. A report does not turn into a deck by itself.
+
+   Write the source in the user's working folder, not inside the skill. A report can only embed images that sit in its own folder (copy them there), and HTML written in the Markdown goes into the output as-is, so build only sources the user wrote or trusts.
+
+3. **Build every format of that source.** A deck gives PPTX, HTML and PDF; a report gives HTML and PDF. The user decided that reports don't get a PPT unless they ask for one, so don't add a deck "to be safe":
+   ```bash
+   $PY <skill>/scripts/mq.py deck   deck.json -o out/<name>   # → .pptx .html .pdf
+   $PY <skill>/scripts/mq.py report doc.md    -o out/<name>   # → .html .pdf
+   ```
+   Big type has fixed slots. A chart's `takeaway.value` holds 5 units of width and a stat slide's `value` holds 9, where a CJK character counts 2. Put the number there and the unit in `label` (`"value": "+14"`, `"label": "检出率提升的百分点"`). A cover title fits 2 lines of about 9 CJK characters; the rest goes in the subtitle.
+
+   `mq.py` checks the source first, and stops with a message naming the slide or block. It stops on an unknown slide type or field, text too long for its slot, a table row with the wrong cell count, chart values that don't match their categories, and copy that breaks the rules below. Fix the source and build again. Use `--allow-copy` only when the user's own wording trips the copy check, and say so.
+
+4. **Look before you hand it over.** A build that succeeds can still look wrong. Render a few pages and read them:
+   ```bash
+   pdftoppm -png -r 50 out/<name>.pdf /tmp/<name>-page      # PDF pages
+   soffice --headless --convert-to pdf --outdir /tmp out/<name>.pptx && pdftoppm -png -r 50 /tmp/<name>.pdf /tmp/<name>-ppt
+   ```
+   Look for text that overflows its box, empty chart areas, a title that wraps badly, or a slide that is mostly blank.
+
+5. **Hand back** the paths of every file you built, and say which numbers came from where.
+
+## Copy rules
+
+These rules are why the documents don't read as machine-made. `mq.py` enforces the countable ones through `scripts/copy_lint.py`.
+
+- **Every number has a source.** Use the user's data, or compute it from tokens with `{{contrast:a|b}}` or `{{color.x.y}}`. When there's no real data, leave the chart or figure out. Never invent clients, cases, percentages or quotes, and never label anything 示例数据 or 仅供参考.
+- **Each title states the conclusion, or names the thing,** with a concrete noun or number. Don't write slogan shapes: two fragments ("三阶段方法，6 个月见效"), a colon reveal, or "不是……而是……".
+- **Highlight sparingly.** `[[...]]` colours one word, and only in the cover title; content titles stay one colour. Kickers (small labels above a title) are optional, two or three a document at most, and never uppercase English.
+- **Write facts, not virtue words** (专业, 高效, 用心, 赋能, 闭环 …). The full banned list is in `copy_lint.py`.
+- **Only print contact details the user gave.** Don't invent a domain or an email, and don't end on a slogan; end on a next step or the contacts.
+- **Chinese typography:** a half-width space between Chinese and Latin text or numbers, and full-width Chinese punctuation.
+
+## Charts
+
+Charts are always shadcn/ui charts from `charts/dist`. Never draw them by hand or with another library. They are interactive in HTML, vector in PDF, and a 3× image in PPT. Describe a chart as a spec, either in a `chart` slide or in a ```` ```chart ```` JSON block in Markdown:
+
+```json
+{"chart": "bar", "categories": ["Q1", "Q2"], "series": [{"name": "营收", "values": [12, 18]}], "highlight": "last", "labels": true}
+```
+
+The `chart` field takes `bar`, `hbar`, `stacked`, `line`, `area`, `pie` or `radar`. The other fields are in the deck README. Add `"native": true` on a slide only when the user needs to edit the data in PowerPoint; it then loses the shadcn look.
+
+## Colour variants
+
+The default is 墨绿·松烟. Use a variant only when the user asks for one: put `MQ_THEME=<name>` before the command. The names are the files in `<skill>/tokens/themes/`: `ochre` (the old 赭石 brand), `moss`, `ink-teal` and `ink-dai`.
+
+## Changing the brand itself
+
+An installed copy of this skill is read-only; don't patch it. The source is `skills/brand/mingfeiq-brand/` in the user's skills repo (github.com/tyyzqmf/skills). In a checkout of that repo, edit `tokens/tokens.json`, the templates or the scripts, run `scripts/build_all.sh` (which also regenerates this SKILL.md from `templates/skill/SKILL.src.md`), and commit. Installs then update from the repo. If no checkout is at hand, tell the user instead of editing the installed copy.

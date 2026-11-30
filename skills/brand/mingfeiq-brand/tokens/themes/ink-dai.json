@@ -1,0 +1,59 @@
+{
+  "$meta": {
+    "theme": "墨绿 C 黛 Dai Ink",
+    "note": "Overrides merged over tokens.json when MQ_THEME=ink-dai. Outputs go to variants/ink-dai/."
+  },
+  "color": {
+    "brand": {
+      "primary": "#233D31",
+      "primary-text": "#233D31",
+      "secondary": "#8A9A5B",
+      "accent": "#B5573B"
+    },
+    "primary-scale": {
+      "50": "#F0F1F1",
+      "100": "#DEE2E0",
+      "200": "#BDC5C1",
+      "300": "#919E98",
+      "400": "#5C6F67",
+      "500": "#233D31",
+      "600": "#1E342A",
+      "700": "#182B22",
+      "800": "#13211A",
+      "900": "#0D1713"
+    },
+    "light": {
+      "bg": "#F8F8F8",
+      "surface": "#FFFFFF",
+      "border": "#DFE2E0",
+      "fg": "#1A1E1B",
+      "muted": "#657269",
+      "primary": "#233D31",
+      "tint": "#E9ECEA"
+    },
+    "dark": {
+      "bg": "#101311",
+      "surface": "#1B201D",
+      "border": "#353B37",
+      "fg": "#EDEEED",
+      "muted": "#949E97",
+      "primary": "#4F9A78",
+      "primary-text": "#4F9A78",
+      "tint": "#141C18"
+    },
+    "chart": [
+      "#233D31",
+      "#8A9A5B",
+      "#B5573B",
+      "#5E7F94",
+      "#D2A555",
+      "#938F86"
+    ],
+    "semantic": {
+      "success": "#233D31",
+      "warning": "#C98A1E",
+      "danger": "#C4472D",
+      "info": "#5E7F94"
+    }
+  }
+}

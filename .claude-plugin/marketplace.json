@@ -1,0 +1,19 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "tyyzqmf",
+  "description": "MingfeiQ's agent skills, as installable Claude Code plugins.",
+  "owner": { "name": "MingfeiQ", "url": "https://github.com/tyyzqmf" },
+  "plugins": [
+    {
+      "name": "brand",
+      "description": "The MingfeiQ brand visual system and a toolkit that turns one JSON or Markdown source into on-brand PPTX, HTML and PDF with shadcn charts.",
+      "source": "./skills/brand",
+      "strict": false,
+      "skills": ["./mingfeiq-brand"],
+      "category": "design",
+      "keywords": ["brand", "pptx", "pdf", "html", "slides", "report", "shadcn", "charts"],
+      "license": "MIT",
+      "homepage": "https://github.com/tyyzqmf/skills"
+    }
+  ]
+}

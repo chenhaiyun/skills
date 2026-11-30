@@ -1,0 +1,7 @@
+# pinned: the versions the toolkit was built and tested with
+python-pptx==1.0.2
+fonttools==4.69.1
+markdown==3.11.4
+pypdf==7.2.0
+playwright==1.65.2
+brotli==1.2.1

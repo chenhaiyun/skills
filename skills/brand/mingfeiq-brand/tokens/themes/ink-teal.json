@@ -1,0 +1,59 @@
+{
+  "$meta": {
+    "theme": "墨绿 B 孔雀 Peacock Ink",
+    "note": "Overrides merged over tokens.json when MQ_THEME=ink-teal. Outputs go to variants/ink-teal/."
+  },
+  "color": {
+    "brand": {
+      "primary": "#124B48",
+      "primary-text": "#124B48",
+      "secondary": "#4F7C8A",
+      "accent": "#D0844A"
+    },
+    "primary-scale": {
+      "50": "#EEF2F2",
+      "100": "#DBE4E4",
+      "200": "#B8C9C8",
+      "300": "#88A5A3",
+      "400": "#507A78",
+      "500": "#124B48",
+      "600": "#0F403E",
+      "700": "#0D3432",
+      "800": "#0A2927",
+      "900": "#071C1B"
+    },
+    "light": {
+      "bg": "#F7F8F8",
+      "surface": "#FFFFFF",
+      "border": "#DEE3E3",
+      "fg": "#182020",
+      "muted": "#5B7171",
+      "primary": "#124B48",
+      "tint": "#E7EDED"
+    },
+    "dark": {
+      "bg": "#0F1515",
+      "surface": "#192121",
+      "border": "#333E3E",
+      "fg": "#ECEEEE",
+      "muted": "#90A2A2",
+      "primary": "#269D97",
+      "primary-text": "#269D97",
+      "tint": "#102120"
+    },
+    "chart": [
+      "#124B48",
+      "#4F7C8A",
+      "#D0844A",
+      "#7FA88F",
+      "#A65A5A",
+      "#8A9497"
+    ],
+    "semantic": {
+      "success": "#124B48",
+      "warning": "#C98A1E",
+      "danger": "#C4472D",
+      "info": "#7FA88F"
+    }
+  }
+}

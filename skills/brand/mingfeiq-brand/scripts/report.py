@@ -1,0 +1,193 @@
+"""Markdown -> on-brand MingfeiQ report as HTML (self-contained web page) and/or A4 PDF.
+
+Used through `mq.py report`. Front matter (optional, between --- lines at the top):
+  title: 企业 AI [[落地]]路线图     ([[...]] = highlighted in brand colour)
+  subtitle / kicker / author / date / client
+  footer: short title for the running footer (defaults to title)
+
+Markdown extras:
+  # Heading                              numbered section (01, 02 ...; new page in PDF)
+  > **结论** text                         callout box (a bold first word becomes its label)
+  ```chart                               shadcn chart; fields in templates/deck/README.md
+  {"chart": "bar", "categories": [...], "series": [{"name": "...", "values": [...]}]}
+  ```
+  <div class="stats">...</div>           stat row (see templates/report/example-report.md)
+
+Build only sources you trust: HTML inside the Markdown (needed for blocks such as .stats) is
+copied into the output as written, scripts included. Images must be files in the report's folder.
+
+Token placeholders anywhere in the file, filled from tokens.json at build time:
+  {{color.brand.primary}}                the value (hex in lower case)
+  {{contrast:color.light.fg|#FFFFFF}}    the contrast ratio, one decimal
+  {{var:color.light.bg}}                 the CSS variable, e.g. var(--mq-bg), for style="" attributes
+"""
+from __future__ import annotations
+
+import html
+import json
+import re
+import tempfile
+from pathlib import Path
+
+import markdown
+
+from brandlib import BRAND, load_tokens, logo_dir, token_placeholders
+from htmlkit import chart_slot, chromium, hl, page, strip_hl, wait_for_charts
+
+REPORT_CSS = BRAND / "templates" / "report" / "report.css"
+
+
+def parse_front_matter(src: str) -> tuple[dict, str]:
+    meta: dict[str, str] = {}
+    if src.startswith("---"):
+        end = src.find("\n---", 3)
+        if end != -1:
+            for line in src[3:end].strip().splitlines():
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    meta[k.strip()] = v.strip().strip('"')
+            src = src[end + 4:].lstrip("\n")
+    return meta, src
+
+
+def chart_blocks(src: str) -> tuple[str, int]:
+    count = 0
+
+    def repl(m):
+        nonlocal count
+        count += 1
+        try:
+            spec = json.loads(m.group(1))
+        except json.JSONDecodeError as e:
+            raise SystemExit(f"chart block {count}: not valid JSON ({e})")
+        return f"\n{chart_slot(spec, where=f'chart block {count}')}\n"
+
+    return re.sub(r"```chart\n(.*?)```", repl, src, flags=re.S), count
+
+
+IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
+
+
+def _local_image(ref: str, base: Path) -> str:
+    """A src the report may embed: an image file inside the Markdown file's folder, as a file:// URI.
+
+    The HTML output inlines every local file it references, so anything else (an absolute path,
+    ../ out of the folder, a file:// URL, a non-image) could carry a private file into a document
+    that gets shared. Those stop the build instead.
+    """
+    from urllib.parse import unquote, urlparse
+
+    path = Path(unquote(urlparse(ref).path)) if ref.startswith("file:") else base / ref
+    f = path.resolve()
+    if f.suffix.lower() not in IMAGE_TYPES:
+        raise SystemExit(f"image {ref!r}: only {', '.join(sorted(IMAGE_TYPES))} files can be embedded")
+    if not f.is_relative_to(base.resolve()):
+        raise SystemExit(f"image {ref!r} is outside {base.resolve()}; copy it into the report's folder")
+    return f.as_uri()
+
+
+def body_html(md_src: str, base: Path) -> tuple[str, bool]:
+    src, n_charts = chart_blocks(md_src)
+    md = markdown.Markdown(extensions=["tables", "fenced_code", "attr_list", "md_in_html", "sane_lists"])
+    out = md.convert(src)
+    # local images become checked file:// URIs, so page() can verify them and the HTML can embed them
+    out = re.sub(r'src="(?!(?:https?|data):)([^"]+)"', lambda m: f'src="{_local_image(m.group(1), base)}"', out)
+    return out, n_charts > 0
+
+
+def cover_html(meta: dict, mode: str) -> str:
+    logo = logo_dir() / ("logo-on-dark.svg" if mode == "dark" else "logo.svg")
+    labels = {"client": "客户", "author": "作者", "date": "日期"}
+    meta_html = "<br>".join(f"<b>{labels[k]}</b>{html.escape(meta[k])}" for k in labels if meta.get(k))
+    sub = f'<div class="subtitle">{hl(meta["subtitle"])}</div>' if meta.get("subtitle") else ""
+    return (
+        f'<section class="cover {mode}"{' data-theme="dark"' if mode == "dark" else ""}>'
+        f'<img class="logo" src="{logo.as_uri()}" alt="MingfeiQ">'
+        f'<div class="titles">' + (f'<div class="kicker">{html.escape(meta["kicker"])}</div>' if meta.get("kicker") else "") +
+        f'<h1>{hl(meta.get("title", "Untitled"))}</h1>{sub}</div><div class="band"></div>'
+        f'<img class="mark-big" src="{(logo_dir() / "mark-white.svg").as_uri()}" alt="">'
+        f'<div class="meta">{meta_html}</div></section>'
+    )
+
+
+def web_page(meta: dict, body: str, cover: str, charts: bool) -> str:
+    """Self-contained web version: cover hero, sticky header, readable column, footer."""
+    title = meta.get("title", "Untitled")
+    header = (f'<header class="web-header"><img src="{(logo_dir() / "logo.svg").as_uri()}" alt="MingfeiQ">'
+              f'<span>{html.escape(meta.get("kicker", ""))}</span></header>')
+    footer = (f'<footer class="web-footer"><span>MingfeiQ</span>'
+              f'<span>{html.escape(strip_hl(meta.get("footer") or title))}</span></footer>')
+    hero = cover_html(meta, cover) if cover != "none" else ""
+    return page(title, f"{header}{hero}<main>{body}</main>{footer}", [REPORT_CSS], inline=True, charts=charts,
+                body_attrs='class="mq-web"', description=meta.get("subtitle", ""))
+
+
+def header_footer(meta: dict) -> tuple[str, str]:
+    tokens = load_tokens()
+    t = tokens["color"]
+    logo_svg = (logo_dir() / "logo.svg").read_text(encoding="utf-8").strip().replace("<svg ", '<svg height="11" ', 1)
+    base = (f"font-family:{tokens['font']['body']['stack']};font-size:7.5px;"
+            f"color:{t['light']['muted']};width:100%;margin:0 22mm;display:flex;"
+            "justify-content:space-between;align-items:center;-webkit-print-color-adjust:exact;")
+    footer_title = html.escape(strip_hl(meta.get("footer") or meta.get("title", "")))
+    header = (f'<div style="{base}padding-bottom:3mm;border-bottom:0.5px solid {t["light"]["border"]}">'
+              f'{logo_svg}<span>{html.escape(meta.get("kicker", ""))}</span></div>')
+    footer = (f'<div style="{base}"><span>{footer_title}</span>'
+              f'<span style="color:{t["brand"]["primary-text"]}"><span class="pageNumber"></span>'
+              f' / <span class="totalPages"></span></span></div>')
+    return header, footer
+
+
+def build(md_path: Path, out_base: Path, formats: set[str], cover: str = "light") -> list[Path]:
+    meta, md_src = parse_front_matter(token_placeholders(md_path.read_text(encoding="utf-8")))
+    body, charts = body_html(md_src, md_path.parent)
+    out_base.parent.mkdir(parents=True, exist_ok=True)
+    written = []
+    if "html" in formats:
+        p = Path(f"{out_base}.html")
+        p.write_text(web_page(meta, body, cover, charts), encoding="utf-8")
+        written.append(p)
+    if "pdf" in formats:
+        written.append(_pdf(meta, body, charts, cover, Path(f"{out_base}.pdf")))
+    return written
+
+
+def _pdf(meta: dict, body: str, charts: bool, cover: str, out: Path) -> Path:
+    from playwright.sync_api import sync_playwright
+    from pypdf import PdfReader, PdfWriter
+
+    header, footer = header_footer(meta)
+    title = meta.get("title", "")
+    with tempfile.TemporaryDirectory() as td, sync_playwright() as pw:
+        tdp = Path(td)
+        browser = pw.chromium.launch(executable_path=chromium())
+        # lay out at the printed column width (A4 210mm - 2 x 22mm margins = 166mm = 627px) so charts
+        # measure the same width they will print at; print media applies the mm-based sizes
+        pg = browser.new_page(viewport={"width": 627, "height": 1000})
+        pg.emulate_media(media="print")
+
+        def to_pdf(doc: str, name: str, **kw) -> Path:
+            src = tdp / f"{name}.html"
+            src.write_text(doc, encoding="utf-8")
+            pg.goto(src.as_uri())
+            wait_for_charts(pg)
+            dst = tdp / f"{name}.pdf"
+            pg.pdf(path=str(dst), format="A4", print_background=True, **kw)
+            return dst
+
+        parts = []
+        if cover != "none":
+            parts.append(to_pdf(page(title, cover_html(meta, cover), [REPORT_CSS], inline=False, charts=False),
+                                "cover", margin={"top": "0", "bottom": "0", "left": "0", "right": "0"}))
+        parts.append(to_pdf(page(title, f"<main>{body}</main>", [REPORT_CSS], inline=False, charts=charts, static=True),
+                            "body", display_header_footer=True, header_template=header, footer_template=footer,
+                            margin={"top": "24mm", "bottom": "20mm", "left": "22mm", "right": "22mm"}))
+        browser.close()
+        w = PdfWriter()
+        for p in parts:
+            for pg_ in PdfReader(str(p)).pages:
+                w.add_page(pg_)
+        w.add_metadata({"/Title": strip_hl(title), "/Author": meta.get("author", "MingfeiQ")})
+        with out.open("wb") as f:
+            w.write(f)
+    return out

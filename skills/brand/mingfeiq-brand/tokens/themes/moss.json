@@ -1,0 +1,59 @@
+{
+  "$meta": {
+    "theme": "04 Moss (deep)",
+    "note": "Overrides merged over tokens.json when MQ_THEME=moss. Outputs go to variants/moss/."
+  },
+  "color": {
+    "brand": {
+      "primary": "#2F5E3D",
+      "primary-text": "#2F5E3D",
+      "secondary": "#7E9450",
+      "accent": "#C98A2E"
+    },
+    "primary-scale": {
+      "50": "#EEF2EF",
+      "100": "#DEE5E0",
+      "200": "#BCCBC1",
+      "300": "#93AB9A",
+      "400": "#61856C",
+      "500": "#2F5E3D",
+      "600": "#285134",
+      "700": "#21422B",
+      "800": "#193321",
+      "900": "#122417"
+    },
+    "light": {
+      "bg": "#F8F9F8",
+      "surface": "#FFFFFF",
+      "border": "#DEE3DD",
+      "muted": "#5F6F5B",
+      "fg": "#1B2419",
+      "primary": "#2F5E3D",
+      "tint": "#E6ECE8"
+    },
+    "dark": {
+      "bg": "#111710",
+      "surface": "#1B231A",
+      "border": "#343F31",
+      "muted": "#97A993",
+      "fg": "#ECEFEC",
+      "primary": "#62956D",
+      "primary-text": "#62956D",
+      "tint": "#152217"
+    },
+    "chart": [
+      "#2F5E3D",
+      "#7E9450",
+      "#C98A2E",
+      "#4A7BA6",
+      "#B5574A",
+      "#7F867A"
+    ],
+    "semantic": {
+      "success": "#2F5E3D",
+      "warning": "#C98A1E",
+      "danger": "#C4472D",
+      "info": "#4A7BA6"
+    }
+  }
+}
