@@ -1,0 +1,58 @@
+/*
+ * MingfeiQ chart bundle styles.
+ * No Tailwind preflight and no global base layer: the bundle is embedded inside
+ * branded reports and slides, so every rule is scoped to .mq-chart (Tailwind's own
+ * :root theme variables aside, which only define --tw-* and spacing values).
+ */
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./";  /* scan only src/: never the committed dist/ bundle */
+@import "shadcn/tailwind.css";
+@import "./brand.css";
+
+@custom-variant dark (&:is([data-theme="dark"] *));
+
+@theme inline {
+  /* tooltip shadow drawn from the brand ink, not Tailwind's literal black */
+  --shadow-xl: 0 20px 25px -5px color-mix(in srgb, var(--mq-fg) 10%, transparent), 0 8px 10px -6px color-mix(in srgb, var(--mq-fg) 10%, transparent);
+  --font-sans: var(--mq-chart-font);
+  --font-mono: var(--mq-chart-font-mono);
+  --color-chart-6: var(--chart-6);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-border: var(--border);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
+.mq-chart {
+  font-family: var(--mq-chart-font);
+  color: var(--foreground);
+  font-feature-settings: "tnum" 1;
+  line-height: 1.4;
+  text-align: left;
+}
+.mq-chart *,
+.mq-chart *::before,
+.mq-chart *::after {
+  box-sizing: border-box;
+  border-width: 0;
+  border-style: solid;
+  border-color: var(--border);
+}
+.mq-chart svg text { font-family: var(--mq-chart-font); font-variant-numeric: tabular-nums; }
