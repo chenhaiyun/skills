@@ -1,0 +1,59 @@
+{
+  "$meta": {
+    "theme": "A6 Cool Neutral (ochre)",
+    "note": "Former default (2026-11-27). MQ_THEME=ochre."
+  },
+  "color": {
+    "brand": {
+      "primary": "#B8612A",
+      "primary-text": "#9E5324",
+      "secondary": "#3F5A66",
+      "accent": "#4F8A5B"
+    },
+    "primary-scale": {
+      "50": "#F9F2EE",
+      "100": "#F4E6DD",
+      "200": "#E8CCBB",
+      "300": "#DAAD90",
+      "400": "#C9875D",
+      "500": "#B8612A",
+      "600": "#9E5324",
+      "700": "#81441D",
+      "800": "#633417",
+      "900": "#462510"
+    },
+    "light": {
+      "bg": "#F5F6F7",
+      "surface": "#FFFFFF",
+      "border": "#E1E4E8",
+      "muted": "#69707A",
+      "fg": "#1A1D21",
+      "primary": "#B8612A",
+      "tint": "#F5E9E1"
+    },
+    "dark": {
+      "bg": "#111316",
+      "surface": "#1A1D22",
+      "border": "#2E333A",
+      "muted": "#9AA1AB",
+      "fg": "#EEF0F2",
+      "primary": "#C3794A",
+      "primary-text": "#C3794A",
+      "tint": "#2A211C"
+    },
+    "chart": [
+      "#B8612A",
+      "#3F5A66",
+      "#4F8A5B",
+      "#D9A55B",
+      "#8FA9B5",
+      "#9AA1AB"
+    ],
+    "semantic": {
+      "success": "#4F8A5B",
+      "warning": "#C98A1E",
+      "danger": "#C4472D",
+      "info": "#3F5A66"
+    }
+  }
+}
