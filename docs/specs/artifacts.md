@@ -16,7 +16,7 @@
 |---|---|
 | 采集 | 每台机器一个常驻 watcher（Linux 用 systemd user service，macOS 用 launchd），不依赖 agent 的 hook，所以脚本生成的文件（ffmpeg 出的 mp4、soffice 出的 pdf）也能收到 |
 | 收哪些 | 只收 git 没跟踪的文件，包括被 ignore 的和根本不在仓库里的。已提交的文件本来就在 git 里，不重复存 |
-| 目录 | 默认盯 `~/.t3/worktrees`（递归）、`~`（只看这一层）、`/tmp`（递归），可以追加 |
+| 目录 | 默认盯 `~/.t3/worktrees`、`~/.codex/worktrees`、`/tmp`（都递归）和 `~`（只看这一层），可以追加。符号链接不跟随 |
 | 类型 | md、markdown、html、htm、pdf、pptx、docx、xlsx、png、jpg、jpeg、gif、webp、svg、mp4、mov、webm，单个文件最大 500 MB |
 | 描述 | 自动生成：文件内容 + 触发它的那句需求 → Bedrock 小模型 → 标题、1–2 句描述、标签。agent 可以用 `artifacts note` 补充 |
 | 图片和视频 | 图片直接给多模态模型看，视频用 ffmpeg 抽 3 帧再看 |
@@ -58,7 +58,7 @@
 |---|---|
 | `AWS::S3::Bucket` | 名字 `artifacts-<account>-<region>`；开版本控制，阻止公开访问，SSE-S3，7 天后清理没传完的分片；`DeletionPolicy: Retain`，删 stack 也不删数据 |
 | `AWS::IAM::Role` | Web Function 执行角色：写日志，对 bucket 只读（GetObject、ListBucket、ListBucketVersions） |
-| `AWS::IAM::ManagedPolicy` | 开发机写入用的最小权限：读写 bucket、调 Bedrock、读这个 stack。挂到其它机器的角色或用户上 |
+| `AWS::IAM::ManagedPolicy` | 开发机写入用的最小权限：读 bucket，只能写 `files/`、`previews/`、`index/`（写不了 `code/`），调 Bedrock，读这个 stack。挂到其它机器的角色或用户上 |
 | `AWS::Lambda::WebFunction` | `artifacts` |
 | `AWS::Lambda::WebFunctionRevision` | 代码包是 `s3://<bucket>/code/web.zip`，固定到具体的对象版本；`nodejs24.x` |
 | `AWS::Lambda::WebFunctionEndpoint` | `HomeRegion`，`ApplicationManaged`（登录在应用里做） |

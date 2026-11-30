@@ -14,7 +14,7 @@ export function defaultRoots(home = HOME) {
     { path: path.join(home, ".t3", "worktrees") },
     { path: path.join(home, ".codex", "worktrees") },
     { path: home, depth: 0 },
-    { path: os.tmpdir() },
+    { path: "/tmp" }, // literal: os.tmpdir() is /var/folders/… on macOS, agents write to /tmp
   ];
 }
 

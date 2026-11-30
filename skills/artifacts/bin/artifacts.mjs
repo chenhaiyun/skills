@@ -48,7 +48,7 @@ function sh(cmd, args, opts = {}) {
 // ---------- deploy ----------
 
 async function hashSitePassword(pw) {
-  if (pw.length < 8) die("the password needs at least 8 characters");
+  if (pw.length < 12) die("the password needs at least 12 characters");
   const { hashPassword } = await import("../web/auth.mjs");
   return hashPassword(pw);
 }
@@ -121,7 +121,7 @@ async function uploadWebCode(s3, bucket) {
     fs.mkdirSync(path.join(build, "lib"));
     fs.copyFileSync(path.join(SKILL_DIR, "lib", "search.mjs"), path.join(build, "lib", "search.mjs"));
     log("installing web dependencies");
-    sh("npm", ["ci", "--omit=dev", "--no-audit", "--no-fund", "--loglevel=error"], { cwd: path.join(build, "web") });
+    sh("npm", ["ci", "--omit=dev", "--no-audit", "--no-fund", "--no-update-notifier", "--loglevel=error"], { cwd: path.join(build, "web") });
     const zip = path.join(build, "web.zip");
     sh("zip", ["-qr", zip, "web", "lib"], { cwd: build });
     const r = await s3.send(new PutObjectCommand({
@@ -143,6 +143,11 @@ async function cmdDeploy(args) {
   const { cfn, s3 } = await aws(region);
   const { stackOutputs } = await import("../lib/aws.mjs");
   const before = await stackOutputs(cfn, stack);
+  if (before?.status === "ROLLBACK_COMPLETE") {
+    die(`stack ${stack} failed to create (ROLLBACK_COMPLETE). See its events, delete it with
+  aws cloudformation delete-stack --region ${region} --stack-name ${stack}
+and if the bucket artifacts-<account>-${region} was left behind (it is retained), delete it when empty, then deploy again.`);
+  }
 
   const params = {};
   if (values["password-file"]) params.PasswordHash = await hashSitePassword(fs.readFileSync(values["password-file"], "utf8").replace(/\r?\n$/, ""));
@@ -163,12 +168,37 @@ async function cmdDeploy(args) {
 
 // ---------- install / uninstall ----------
 
+/** Copy this folder (minus node_modules and tests) to RUNTIME_DIR and install its dependencies there. */
 function copyRuntime() {
-  if (path.resolve(SKILL_DIR) === path.resolve(RUNTIME_DIR)) return;
   fs.rmSync(RUNTIME_DIR, { recursive: true, force: true });
   fs.cpSync(SKILL_DIR, RUNTIME_DIR, {
-    recursive: true, filter: (src) => !src.split(path.sep).includes("node_modules") && !src.includes(`${path.sep}tests`),
+    recursive: true,
+    filter: (src) => {
+      const top = path.relative(SKILL_DIR, src).split(path.sep);
+      return !top.includes("node_modules") && top[0] !== "tests";
+    },
   });
+  log(`installing dependencies in ${RUNTIME_DIR}`);
+  sh("npm", ["ci", "--omit=dev", "--no-audit", "--no-fund", "--no-update-notifier", "--loglevel=error"], { cwd: RUNTIME_DIR });
+}
+
+/**
+ * The service and the `artifacts` link run the copy in RUNTIME_DIR. deploy and install refresh that
+ * copy from this folder and rerun there. Other commands run in place when this folder has its
+ * node_modules (a dev checkout), else from the copy (a plugin folder has no node_modules).
+ */
+function relaunch(cmd, args) {
+  if (path.resolve(SKILL_DIR) === path.resolve(RUNTIME_DIR)) return;
+  if (cmd === "deploy" || cmd === "install") copyRuntime();
+  else if (fs.existsSync(path.join(SKILL_DIR, "node_modules"))) return;
+  else if (!fs.existsSync(path.join(RUNTIME_DIR, "node_modules"))) die("not installed on this machine; run: node <skill>/bin/artifacts.mjs install");
+  const r = spawnSync(process.execPath, [path.join(RUNTIME_DIR, "bin", "artifacts.mjs"), cmd, ...args], { stdio: "inherit" });
+  process.exit(r.status ?? 1);
+}
+
+function lingering() {
+  const r = spawnSync("loginctl", ["show-user", os.userInfo().username, "-p", "Linger", "--value"], { encoding: "utf8" });
+  return r.stdout?.trim() === "yes";
 }
 
 function writeService() {
@@ -177,28 +207,34 @@ function writeService() {
   const envPath = process.env.PATH;
   const passEnv = ["AWS_PROFILE", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"].filter((k) => process.env[k]);
   if (process.platform === "darwin") {
+    const x = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const env = [["PATH", envPath], ...passEnv.map((k) => [k, process.env[k]])]
-      .map(([k, v]) => `      <key>${k}</key><string>${v}</string>`).join("\n");
+      .map(([k, v]) => `      <key>${k}</key><string>${x(v)}</string>`).join("\n");
     fs.mkdirSync(path.dirname(PLIST), { recursive: true });
     fs.writeFileSync(PLIST, `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
   <dict>
     <key>Label</key><string>com.mingfeiq.artifacts</string>
-    <key>ProgramArguments</key><array><string>${node}</string><string>${entry}</string><string>watch</string></array>
+    <key>ProgramArguments</key><array><string>${x(node)}</string><string>${x(entry)}</string><string>watch</string></array>
     <key>EnvironmentVariables</key>
     <dict>
 ${env}
     </dict>
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><true/>
-    <key>StandardOutPath</key><string>${HOME}/Library/Logs/artifacts.log</string>
-    <key>StandardErrorPath</key><string>${HOME}/Library/Logs/artifacts.log</string>
+    <key>StandardOutPath</key><string>${x(HOME)}/Library/Logs/artifacts.log</string>
+    <key>StandardErrorPath</key><string>${x(HOME)}/Library/Logs/artifacts.log</string>
   </dict>
 </plist>
 `);
     const uid = process.getuid();
     spawnSync("launchctl", ["bootout", `gui/${uid}`, PLIST], { stdio: "ignore" });
+    // bootout returns before the job is gone; bootstrap fails with "5: Input/output error" until it is
+    for (let i = 0; spawnSync("launchctl", ["print", `gui/${uid}/com.mingfeiq.artifacts`], { stdio: "ignore" }).status === 0; i++) {
+      if (i === 50) die("launchctl: the old artifacts job did not stop");
+      spawnSync("sleep", ["0.2"]);
+    }
     sh("launchctl", ["bootstrap", `gui/${uid}`, PLIST]);
     return `launchd（日志：~/Library/Logs/artifacts.log）`;
   }
@@ -219,6 +255,13 @@ WantedBy=default.target
   sh("systemctl", ["--user", "daemon-reload"]);
   sh("systemctl", ["--user", "enable", SERVICE]);
   sh("systemctl", ["--user", "restart", SERVICE]);
+  // Without linger, user services stop at logout and don't start at boot.
+  if (!lingering()) {
+    const r = spawnSync("loginctl", ["enable-linger", os.userInfo().username], { stdio: "inherit" });
+    if (r.status !== 0 || !lingering()) {
+      console.log(`注意：没能打开 linger，退出登录后服务会停。请运行：sudo loginctl enable-linger ${os.userInfo().username}`);
+    }
+  }
   return `systemd user service（日志：journalctl --user -u ${SERVICE} -f）`;
 }
 
@@ -252,9 +295,6 @@ async function cmdInstall(args) {
   const roots = [...(prev.roots ?? defaultRoots())];
   for (const r of extra) if (!roots.some((x) => x.path === r.path)) roots.push(r);
 
-  copyRuntime();
-  log(`installing dependencies in ${RUNTIME_DIR}`);
-  sh("npm", ["ci", "--omit=dev", "--no-audit", "--no-fund", "--loglevel=error"], { cwd: RUNTIME_DIR });
   const out = await checkAccess(region, stack, machine);
   writeConfig({ ...prev, stack, region, machine, roots, since: prev.since ?? new Date().toISOString() });
 
@@ -313,6 +353,7 @@ async function cmdStatus() {
     state = spawnSync("launchctl", ["print", `gui/${process.getuid()}/com.mingfeiq.artifacts`], { stdio: "ignore" }).status === 0 ? "running" : "not running";
   } else {
     state = spawnSync("systemctl", ["--user", "is-active", SERVICE], { encoding: "utf8" }).stdout.trim() || "unknown";
+    if (!lingering()) state += "（linger 没开，退出登录后会停：sudo loginctl enable-linger " + os.userInfo().username + "）";
   }
   const { pipeline, out } = await session();
   const items = Object.values(await pipeline.entries());
@@ -368,7 +409,8 @@ async function cmdUpload(files) {
   for (const f of files) {
     const abs = path.resolve(f);
     const r = await pipeline.process(abs, { force: true });
-    console.log(r === "uploaded" ? `${abs}\n  ${viewUrl(out.Url, fileKey(cfg.machine, abs))}` : `${r}: ${abs}`);
+    const archived = (await pipeline.entries())[abs];
+    console.log(archived ? `${abs}${r === "uploaded" ? "" : `（${r.replace(/^skip: /, "")}，已归档）`}\n  ${viewUrl(out.Url, fileKey(cfg.machine, abs))}` : `${r}: ${abs}`);
   }
 }
 
@@ -435,6 +477,7 @@ if (!cmd || cmd === "-h" || cmd === "--help" || cmd === "help") {
 } else if (!commands[cmd]) {
   die(`unknown command ${cmd}\n\n${HELP}`);
 } else {
+  relaunch(cmd, rest);
   try {
     await commands[cmd](rest);
   } catch (e) {

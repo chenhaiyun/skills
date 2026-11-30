@@ -81,8 +81,14 @@ Resources:
             Action:
               - s3:GetObject
               - s3:GetObjectVersion
-              - s3:PutObject
             Resource: !Sub ${Bucket.Arn}/*
+          # Machines write archives and their own index, never code/ (the web function's package).
+          - Effect: Allow
+            Action: s3:PutObject
+            Resource:
+              - !Sub ${Bucket.Arn}/files/*
+              - !Sub ${Bucket.Arn}/previews/*
+              - !Sub ${Bucket.Arn}/index/*
           - Effect: Allow
             Action:
               - bedrock:InvokeModel

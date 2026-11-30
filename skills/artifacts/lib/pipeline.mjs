@@ -57,12 +57,12 @@ export class Pipeline {
     if (!kind) return "skip: not an artifact type";
     let st;
     try {
-      st = await fs.stat(absPath);
+      st = await fs.lstat(absPath); // a symlink isn't followed: /tmp is shared with other users
     } catch (e) {
       if (e.code === "ENOENT") return "skip: gone";
       throw e;
     }
-    if (!st.isFile()) return "skip: not a file";
+    if (!st.isFile()) return st.isSymbolicLink() ? "skip: symlink" : "skip: not a file";
     if (st.size === 0 || st.size > MAX_SIZE) return `skip: size ${st.size}`;
     if (!force && st.mtimeMs < sinceMs) return "skip: older than since";
     const prev = (await this.entries())[absPath];
@@ -80,6 +80,12 @@ export class Pipeline {
     const key = fileKey(machine, absPath);
     const versionId = await put(s3, bucket, key, absPath, st.size, CONTENT_TYPES[kind.ext], sha);
     log(`uploaded ${absPath}`);
+    // Record the new version right away; the description below can take minutes.
+    await this.save(absPath, (e) => Object.assign(e, {
+      key, path: absPath, machine, name: path.basename(absPath), type: kind.type, ext: kind.ext,
+      size: st.size, mtime, uploaded: new Date().toISOString(), sha256: sha, versionId,
+      versions: (e.versions ?? 0) + 1, project: git.project, branch: git.branch, note: e.note ?? "",
+    }));
 
     const errors = [];
     let preview = null;
@@ -112,22 +118,18 @@ export class Pipeline {
       } catch (e) {
         errors.push(`describe: ${e.message}`);
       }
-      for (const err of errors) log(`${absPath}: ${err}`);
       let text = null;
       try {
         text = await excerpt(absPath, kind.type);
       } catch (e) {
         errors.push(`excerpt: ${e.message}`);
       }
+      for (const err of errors) log(`${absPath}: ${err}`);
 
       await this.save(absPath, (e) => Object.assign(e, {
-        key, path: absPath, machine, name: path.basename(absPath), type: kind.type, ext: kind.ext,
-        size: st.size, mtime, uploaded: new Date().toISOString(), sha256: sha, versionId,
-        versions: (e.versions ?? 0) + 1,
-        project: git.project, branch: git.branch,
         agent: context?.agent ?? null, session: context?.session ?? null, prompt: context?.prompt ?? null,
         title: desc.title, description: desc.description, tags: topicTags(desc.tags, [git.project, kind.ext, kind.type]),
-        note: e.note ?? "", excerpt: text, preview, errors,
+        excerpt: text, preview, errors,
       }));
     } finally {
       await fs.rm(tmp, { recursive: true, force: true });

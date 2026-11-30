@@ -25,6 +25,6 @@ export async function gitInfo(absPath) {
   // A worktree's common dir is <main repo>/.git (or <name>.git for a bare repo); name the project after it.
   const common = path.resolve(dir, commonDir); // relative to the directory git ran in
   const project = path.basename(common) === ".git" ? path.basename(path.dirname(common)) : path.basename(common).replace(/\.git$/, "");
-  const tracked = (await git(dir, ["ls-files", "--error-unmatch", "--", absPath])).ok;
+  const tracked = (await git(dir, ["ls-files", "--error-unmatch", "--", `:(literal)${absPath}`])).ok;
   return { tracked, project, branch, repo };
 }
