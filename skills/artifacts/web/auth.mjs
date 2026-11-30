@@ -49,11 +49,13 @@ export function verifySession(key, value, now = Date.now()) {
   return timingSafeEqual(Buffer.from(sign(key, expiry), 'hex'), Buffer.from(m[2], 'hex'));
 }
 
+// SameSite=None: html artifacts run in a sandbox with an opaque origin, so their relative requests (an <img> next to the
+// html) are cross-site and a Lax cookie would not be sent. Safe only while no GET route changes state.
 export function sessionCookie(value) {
-  return `${COOKIE}=${value}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}`;
+  return `${COOKIE}=${value}; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=${SESSION_SECONDS}`;
 }
 
-export const clearCookie = `${COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
+export const clearCookie = `${COOKIE}=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`;
 
 export function parseCookies(header) {
   const out = {};
@@ -64,9 +66,22 @@ export function parseCookies(header) {
   return out;
 }
 
-/** A same-origin path to go to after login; anything else becomes `/`. */
+const SELF = 'https://app.invalid';
+
+/**
+ * A same-origin path to go to after login; anything else becomes `/`. Resolves `next` the way a browser would, so
+ * tricks like `/\t/evil.com` or `/\\evil.com` are caught, and returns only the resolved path. The resolved path must not
+ * start with `//` either (`/.//evil.com` resolves to path `//evil.com`, which as a Location is another host).
+ */
 export function safeNext(next) {
   const s = String(next ?? '');
-  if (!s.startsWith('/') || s.startsWith('//') || s.startsWith('/\\') || /[\r\n]/.test(s)) return '/';
-  return s;
+  if (!s.startsWith('/') || /[\x00-\x1f\x7f]/.test(s)) return '/';
+  let url;
+  try {
+    url = new URL(s, SELF);
+  } catch {
+    return '/';
+  }
+  if (url.origin !== SELF || url.pathname.startsWith('//')) return '/';
+  return url.pathname + url.search + url.hash;
 }

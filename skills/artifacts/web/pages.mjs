@@ -1,5 +1,6 @@
-// HTML pages. Pure: takes data, returns strings. Markdown arrives already rendered.
-import { agentLabel, esc, fileUrl, formatSize, formatTime, keyPath, relTime, TYPE_LABELS, viewUrl } from './util.mjs';
+// HTML pages. Pure: takes data, returns strings. Every value from the index is escaped; archived content never
+// appears in these pages, only in sandboxed iframes (see SANDBOX in util.mjs).
+import { agentLabel, esc, fileUrl, formatSize, formatTime, keyPath, markdownUrl, relTime, SANDBOX, TYPE_LABELS, viewUrl } from './util.mjs';
 
 const CSS = `
 :root{--fg:#1f2328;--muted:#656d76;--line:#e4e7eb;--bg:#f6f7f8;--card:#fff;--accent:#1F4D3F;--warn:#9a3412}
@@ -43,10 +44,6 @@ dd{margin:0;word-break:break-all}
 .versions .cur{font-weight:600}
 .preview iframe{width:100%;height:85vh;border:1px solid var(--line);border-radius:8px;background:#fff}
 .preview img,.preview video{max-width:100%;border-radius:8px;border:1px solid var(--line);background:#fff}
-.preview .md{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 28px}
-.md img{max-width:100%}
-.md pre{background:var(--bg);padding:10px;border-radius:6px;overflow:auto}
-.md table{border-collapse:collapse}.md td,.md th{border:1px solid var(--line);padding:4px 8px}
 .login{max-width:320px;margin:15vh auto;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:24px}
 .login h1{margin:0 0 14px}
 .login input{width:100%;margin-bottom:10px}
@@ -55,6 +52,18 @@ dd{margin:0;word-break:break-all}
 
 // Turns <time datetime> into local wall-clock text in the browser (the function runs in UTC).
 const LOCAL_TIME = `<script>{const formatTime=${formatTime.toString()};for(const t of document.querySelectorAll('time[datetime]'))t.textContent=formatTime(t.dateTime)}</script>`;
+
+// Styles of the rendered md page, which is a separate sandboxed document.
+const MD_CSS = `
+body{margin:0;padding:8px 28px;font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;color:#1f2328;background:#fff}
+a{color:#1F4D3F}
+img{max-width:100%}
+pre{background:#f6f7f8;padding:10px;border-radius:6px;overflow:auto}
+table{border-collapse:collapse}td,th{border:1px solid #e4e7eb;padding:4px 8px}
+`;
+
+/** JSON safe to embed in an inline <script>: no `</script>` or `<!--` can close or confuse it. */
+const scriptJson = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 
 function layout(title, body, { signedIn = true } = {}) {
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -77,6 +86,13 @@ ${error ? `<p class="err">${esc(error)}</p>` : ''}
   );
 }
 
+/** The standalone page for a rendered md. `rendered` is untrusted: serve it only under SANDBOX_CSP. */
+export function markdownPage(title, rendered) {
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)}</title><style>${MD_CSS}</style></head><body>
+${rendered}</body></html>`;
+}
+
 export function notFoundPage(message = '找不到这个页面') {
   return layout('找不到 · 产物归档', `<main><p class="muted">${esc(message)}</p><p><a href="/">回到列表</a></p></main>`);
 }
@@ -93,7 +109,7 @@ const fn = (name, f) => `const ${name}=${f.toString()};`;
 export function listPage() {
   const script = `
 ${fn('formatSize', formatSize)}${fn('relTime', relTime)}${fn('keyPath', keyPath)}${fn('errorText', errorText)}
-const TYPE_LABELS=${JSON.stringify(TYPE_LABELS)};
+const TYPE_LABELS=${scriptJson(TYPE_LABELS)};
 const $=(s)=>document.querySelector(s);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 const params=new URLSearchParams(location.search);
@@ -159,14 +175,17 @@ load(true);
   );
 }
 
-function previewHtml(entry, versionId, markdownHtml) {
+// PDFs get no sandbox attribute: Chrome refuses to show a PDF in a sandboxed iframe, and PDF scripts run in the viewer.
+function previewHtml(entry, versionId, markdownTooLarge) {
   const src = fileUrl(entry.key, versionId);
+  const sandboxed = (url) => `<iframe sandbox="${SANDBOX}" src="${esc(url)}" title="${esc(entry.name)}"></iframe>`;
   switch (entry.type) {
     case 'md':
-      return markdownHtml == null
+      return markdownTooLarge
         ? `<p class="muted">文件太大，不在页面里渲染，请<a href="${esc(src)}" download>下载</a>查看。</p>`
-        : `<div class="md">${markdownHtml}</div>`;
+        : sandboxed(markdownUrl(entry.key, versionId));
     case 'html':
+      return sandboxed(src);
     case 'pdf':
       return `<iframe src="${esc(src)}" title="${esc(entry.name)}"></iframe>`;
     case 'office':
@@ -184,9 +203,9 @@ function previewHtml(entry, versionId, markdownHtml) {
 
 /**
  * versions: [{versionId, lastModified, size}] newest first. versionId: the version being viewed, or null for the latest.
- * markdownHtml: the rendered md (trusted output of marked), or null when not rendered.
+ * markdownTooLarge: the md is too big to render, so only a download link is shown.
  */
-export function viewPage({ entry, versions = [], versionId = null, markdownHtml = null }) {
+export function viewPage({ entry, versions = [], versionId = null, markdownTooLarge = false }) {
   const title = entry.title || entry.name;
   const viewing = versionId ?? versions[0]?.versionId ?? null;
   const meta = [
@@ -220,7 +239,7 @@ ${entry.prompt ? `<div class="card"><h2>需求原话</h2><p class="prompt">${esc
 ${entry.note ? `<div class="card"><h2>补充说明</h2><p class="prompt">${esc(entry.note)}</p></div>` : ''}
 <div class="card"><dl>${meta}</dl><p style="margin:10px 0 0"><a href="${esc(fileUrl(entry.key, versionId))}" download="${esc(entry.name)}">下载</a></p></div>
 ${versions.length > 1 ? `<div class="card"><h2>历史版本</h2><ul class="versions">${versionList}</ul></div>` : ''}
-<div class="preview">${previewHtml(entry, versionId, markdownHtml)}</div>
+<div class="preview">${previewHtml(entry, versionId, markdownTooLarge)}</div>
 </main>${LOCAL_TIME}`;
   return layout(`${title} · 产物归档`, body);
 }

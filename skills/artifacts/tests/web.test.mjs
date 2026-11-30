@@ -4,10 +4,12 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { after, before, describe, test } from 'node:test';
-import { createApp, NotFound } from '../web/app.mjs';
+import { createApp, NotFound, PAGE_CSP } from '../web/app.mjs';
 import { COOKIE, hashPassword, parseCookies, safeNext, sessionKey, signSession, verifyPassword, verifySession } from '../web/auth.mjs';
-import { viewPage } from '../web/pages.mjs';
-import { contentType, fileUrl, formatSize, isVideo, keyPath, relTime, safeKey } from '../web/util.mjs';
+import { listPage, loginPage, viewPage } from '../web/pages.mjs';
+import { contentType, fileUrl, formatSize, isActive, isVideo, keyPath, markdownUrl, relTime, safeKey, SANDBOX_CSP } from '../web/util.mjs';
+
+const SANDBOX_ATTR = 'sandbox="allow-scripts allow-popups allow-forms allow-modals"';
 
 describe('auth', () => {
   test('hashPassword and verifyPassword round-trip with the scrypt:<salt>:<hash> format', async () => {
@@ -34,7 +36,21 @@ describe('auth', () => {
 
   test('safeNext keeps same-origin paths only', () => {
     assert.equal(safeNext('/view/files/a?v=1'), '/view/files/a?v=1');
-    for (const bad of ['//evil.com', '/\\evil.com', 'https://evil.com', '', null, '/a\r\nSet-Cookie: x']) assert.equal(safeNext(bad), '/');
+    assert.equal(safeNext('/view/files/a%20b.md?v=1#top'), '/view/files/a%20b.md?v=1#top');
+    assert.equal(safeNext('/a/../b'), '/b');
+    assert.equal(safeNext('/%2F%2Fevil.com'), '/%2F%2Fevil.com', 'still encoded, so a path on this host');
+    const bad = [
+      '//evil.com', '/\\evil.com', '\\\\evil.com', '/\t/evil.com', '/\n/evil.com', '\t//evil.com', '/\\/evil.com', '\\/evil.com',
+      '/.//evil.com', '/..//evil.com', '/a/..//evil.com', '/./\\evil.com',
+      'https://evil.com', 'http:evil.com', 'javascript:alert(1)', 'evil.com', '', null, '/a\r\nSet-Cookie: x', '/a\x00b',
+    ];
+    for (const b of bad) assert.equal(safeNext(b), '/', JSON.stringify(b));
+    // The decoded forms of `next=/%09/evil.com` and friends, as URLSearchParams hands them over.
+    for (const q of ['/%09/evil.com', '/%5Cevil.com', '/%2F/evil.com'.replace('%2F', '/'), '%2F%2Fevil.com', '/%5C/evil.com']) {
+      const next = safeNext(new URLSearchParams('next=' + q).get('next'));
+      assert.ok(next === '/' || (next.startsWith('/') && !/^\/[\/\\]/.test(next)), q + ' -> ' + next);
+      assert.equal(new URL(next, 'https://app.example').origin, 'https://app.example', q);
+    }
   });
 
   test('parseCookies', () => {
@@ -56,6 +72,13 @@ describe('util', () => {
   test('keyPath encodes each segment and keeps slashes', () => {
     assert.equal(keyPath('files/m/home/u/中 文#1.html'), 'files/m/home/u/%E4%B8%AD%20%E6%96%87%231.html');
     assert.equal(fileUrl('files/m/a.md', 'v/1+2'), '/files/files/m/a.md?v=v%2F1%2B2');
+  });
+
+  test('isActive marks html, htm and svg, which are served sandboxed', () => {
+    assert.ok(isActive('files/m/a.HTML') && isActive('files/m/a.htm') && isActive('files/m/a.svg'));
+    assert.ok(!isActive('files/m/a.md') && !isActive('files/m/a.png') && !isActive('files/m/a.pdf') && !isActive('files/m/noext'));
+    assert.equal(SANDBOX_CSP, 'sandbox allow-scripts allow-popups allow-forms allow-modals');
+    assert.equal(markdownUrl('files/m/a b.md', 'v/1'), '/files/files/m/a%20b.md?render=md&v=v%2F1');
   });
 
   test('contentType and isVideo map by extension', () => {
@@ -92,14 +115,38 @@ describe('pages', () => {
     assert.ok(page.includes('describe：Bedrock 超时'));
   });
 
+  test('viewPage escapes every index field, attributes included', () => {
+    const x = '"><script>alert(1)</script><img src=x onerror=alert(2)>';
+    const entry = {
+      ...base, key: 'files/m/tmp/"><script>.html', path: x, name: x, title: x, description: x, tags: [x], prompt: x, note: x,
+      machine: x, project: x, branch: x, agent: x, mtime: x, errors: [x, { step: x, message: x }],
+    };
+    const versions = [{ versionId: x, lastModified: x, size: 1 }, { versionId: 'old', lastModified: x, size: 2 }];
+    for (const page of [viewPage({ entry, versions }), viewPage({ entry: { ...entry, type: 'md' }, versions, versionId: 'old' })]) {
+      assert.ok(!page.includes('<script>alert') && !page.includes('<img src=x') && !page.includes('"><script'), 'nothing breaks out of text or attributes');
+      assert.ok(page.includes('&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;'));
+    }
+    const login = loginPage({ error: x, next: x });
+    assert.ok(!login.includes('"><script') && !login.includes('<img src=x'));
+  });
+
+  test('the list page script embeds no unescaped markup', () => {
+    const script = listPage().split('<script>')[1].split('</script>')[0];
+    assert.ok(!script.includes('<!--') && !/<\/script/i.test(script));
+  });
+
   test('viewPage previews each type', () => {
-    assert.match(viewPage({ entry: base }), /<iframe src="\/files\/files\/m\/tmp\/a\.html"/);
+    assert.ok(viewPage({ entry: base }).includes(`<iframe ${SANDBOX_ATTR} src="/files/files/m/tmp/a.html"`));
+    assert.match(viewPage({ entry: { ...base, type: 'pdf', key: 'files/m/a.pdf' } }), /<iframe src="\/files\/files\/m\/a\.pdf"/);
     assert.match(viewPage({ entry: { ...base, type: 'image', key: 'files/m/a.png' } }), /<img src="\/files\/files\/m\/a\.png"/);
     assert.match(viewPage({ entry: { ...base, type: 'video', key: 'files/m/a.mp4' } }), /<video controls[^>]*src="\/files\/files\/m\/a\.mp4"/);
     assert.match(viewPage({ entry: { ...base, type: 'office', key: 'files/m/a.pptx', preview: 'previews/m/a.pptx.pdf' } }), /<iframe src="\/files\/previews\/m\/a\.pptx\.pdf"/);
     const noPreview = viewPage({ entry: { ...base, type: 'office', key: 'files/m/a.pptx', preview: null } });
     assert.ok(!noPreview.includes('<iframe') && noPreview.includes('没有 PDF 预览'));
-    assert.match(viewPage({ entry: { ...base, type: 'md' }, markdownHtml: '<h1>Hi</h1>' }), /<div class="md"><h1>Hi<\/h1><\/div>/);
+    const md = viewPage({ entry: { ...base, type: 'md', key: 'files/m/a.md' }, versionId: 'v1' });
+    assert.ok(md.includes(`<iframe ${SANDBOX_ATTR} src="/files/files/m/a.md?render=md&amp;v=v1"`));
+    const bigMd = viewPage({ entry: { ...base, type: 'md', key: 'files/m/a.md' }, markdownTooLarge: true });
+    assert.ok(!bigMd.includes('<iframe') && bigMd.includes('文件太大'));
   });
 
   test('viewPage numbers versions oldest = 1 and never shows version ids as text', () => {
@@ -111,7 +158,7 @@ describe('pages', () => {
     const page = viewPage({ entry: base, versions, versionId: 'v1id' });
     assert.ok(page.includes('版本 3（最新）') && page.includes('版本 1'));
     assert.match(page, /<li class="cur">版本 1/);
-    assert.match(page, /<iframe src="\/files\/files\/m\/tmp\/a\.html\?v=v1id"/);
+    assert.ok(page.includes(`<iframe ${SANDBOX_ATTR} src="/files/files/m/tmp/a.html?v=v1id"`));
     assert.ok(!/>[^<]*v2id/.test(page), 'version id only appears inside URLs');
   });
 });
@@ -121,6 +168,10 @@ describe('app', () => {
   const objects = new Map([
     ['files/devbox/tmp/a.md', { versions: [{ versionId: 'v2', lastModified: '2026-11-02T00:00:00.000Z', body: '# 新标题' }, { versionId: 'v1', lastModified: '2026-11-01T00:00:00.000Z', body: '# 旧标题' }] }],
     ['files/devbox/tmp/site/a.html', { versions: [{ versionId: 'h1', lastModified: '2026-11-01T00:00:00.000Z', body: '<p>hi</p>' }] }],
+    ['files/devbox/tmp/site/chart.svg', { versions: [{ versionId: 's1', lastModified: '2026-11-01T00:00:00.000Z', body: '<svg><script>alert(1)</script></svg>' }] }],
+    ['files/devbox/tmp/site/chart.png', { versions: [{ versionId: 'p1', lastModified: '2026-11-01T00:00:00.000Z', body: 'PNG' }] }],
+    ['files/devbox/tmp/evil.md', { versions: [{ versionId: 'e1', lastModified: '2026-11-01T00:00:00.000Z', body: '# Evil\n<script>fetch("/api/search")</script>' }] }],
+    ['files/devbox/tmp/huge.md', { versions: [{ versionId: 'g1', lastModified: '2026-11-01T00:00:00.000Z', body: '#', size: 3 * 1024 * 1024 }] }],
     ['files/devbox/tmp/big.pdf', { versions: [{ versionId: 'b1', lastModified: '2026-11-01T00:00:00.000Z', body: 'x', size: 11 * 1024 * 1024 }] }],
   ]);
   const pick = (key, v) => {
@@ -134,6 +185,8 @@ describe('app', () => {
       { machine: 'devbox', items: {
         '/tmp/a.md': { key: 'files/devbox/tmp/a.md', path: '/tmp/a.md', name: 'a.md', machine: 'devbox', type: 'md', title: '笔记', tags: ['会议'], mtime: '2026-11-02T00:00:00Z', excerpt: 'x' },
         '/tmp/site/a.html': { key: 'files/devbox/tmp/site/a.html', path: '/tmp/site/a.html', name: 'a.html', machine: 'devbox', type: 'html', title: '页面', mtime: '2026-11-01T00:00:00Z' },
+        '/tmp/evil.md': { key: 'files/devbox/tmp/evil.md', path: '/tmp/evil.md', name: 'evil.md', machine: 'devbox', type: 'md', mtime: '2026-11-01T00:00:00Z' },
+        '/tmp/huge.md': { key: 'files/devbox/tmp/huge.md', path: '/tmp/huge.md', name: 'huge.md', machine: 'devbox', type: 'md', mtime: '2026-11-01T00:00:00Z' },
       } },
       { machine: 'mac', items: { '/v.mp4': { key: 'files/mac/v.mp4', path: '/v.mp4', name: 'v.mp4', machine: 'mac', type: 'video', mtime: '2026-10-01T00:00:00Z' } } },
     ],
@@ -144,23 +197,30 @@ describe('app', () => {
     },
     get: async (key, v) => {
       const ver = pick(key, v);
-      return { body: Readable.from([Buffer.from(ver.body)]), size: Buffer.byteLength(ver.body) };
+      return { body: Readable.from([Buffer.from(ver.body)]), size: ver.size ?? Buffer.byteLength(ver.body) };
     },
     presign: async (key, v, type, seconds) => `https://s3.example/${key}?v=${v ?? ''}&type=${encodeURIComponent(type)}&ttl=${seconds}`,
   };
 
-  let server;
+  // Like marked: passes raw html through untouched.
+  const renderMarkdown = (t) => t.replace(/^# (.*)$/m, '<h1>$1</h1>');
+  const servers = [];
+  async function start(opts = {}) {
+    const passwordHash = await hashP;
+    const s = createServer(createApp({ store, passwordHash, renderMarkdown, ...opts })).listen(0, '127.0.0.1');
+    servers.push(s);
+    await once(s, 'listening');
+    return { base: `http://127.0.0.1:${s.address().port}`, cookie: `${COOKIE}=${signSession(sessionKey(passwordHash))}` };
+  }
+
   let base;
   let cookie;
   before(async () => {
-    const passwordHash = await hashP;
-    const app = createApp({ store, passwordHash, renderMarkdown: (t) => `<h1>${t.replace(/^# /, '')}</h1>` });
-    server = createServer(app).listen(0, '127.0.0.1');
-    await once(server, 'listening');
-    base = `http://127.0.0.1:${server.address().port}`;
-    cookie = `${COOKIE}=${signSession(sessionKey(passwordHash))}`;
+    ({ base, cookie } = await start());
   });
-  after(() => server.close());
+  after(() => {
+    for (const s of servers) s.close();
+  });
 
   const get = (path, headers = {}) => fetch(base + path, { redirect: 'manual', headers: { cookie, ...headers } });
 
@@ -177,17 +237,46 @@ describe('app', () => {
   test('login: wrong password 401, right password sets the cookie and redirects to next', async () => {
     assert.equal((await fetch(base + '/login')).status, 200);
     const post = (body) => fetch(base + '/login', { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body });
+    const t0 = Date.now();
     const bad = await post('password=nope&next=%2F');
     assert.equal(bad.status, 401);
+    assert.ok(Date.now() - t0 >= 950, 'a wrong password waits about a second');
     assert.match(await bad.text(), /密码不对/);
     const ok = await post('password=pw&next=%2Fview%2Ffiles%2Fx');
     assert.equal(ok.status, 303);
     assert.equal(ok.headers.get('location'), '/view/files/x');
     const set = ok.headers.get('set-cookie');
-    assert.match(set, /^artifacts_session=\d+\.[0-9a-f]{64}; HttpOnly; Secure; SameSite=Lax; Path=\/; Max-Age=2592000$/);
+    assert.match(set, /^artifacts_session=\d+\.[0-9a-f]{64}; HttpOnly; Secure; SameSite=None; Path=\/; Max-Age=2592000$/);
     assert.equal((await fetch(base + '/', { headers: { cookie: set.split(';')[0] } })).status, 200);
-    const evil = await post('password=pw&next=%2F%2Fevil.com');
-    assert.equal(evil.headers.get('location'), '/');
+    for (const next of ['%2F%2Fevil.com', '%2F%09%2Fevil.com', '%2F%5Cevil.com', '%2F.%2F%2Fevil.com', 'https%3A%2F%2Fevil.com']) {
+      const evil = await post('password=pw&next=' + next);
+      assert.equal(evil.headers.get('location'), '/', next);
+    }
+    const page = await (await fetch(base + '/login?next=' + encodeURIComponent('/\t/evil.com'))).text();
+    assert.match(page, /name="next" value="\/"/);
+  });
+
+  test('login: 10 failures from one client answer 429 for 15 minutes, even with the right password', async () => {
+    let t = Date.UTC(2026, 10, 30);
+    const app = await start({ now: () => t, failDelayMs: 0 });
+    const post = (password, ip = '203.0.113.7') =>
+      fetch(app.base + '/login', {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-forwarded-for': `198.51.100.1, ${ip}` },
+        body: 'password=' + password,
+      });
+    // In parallel: attempts are counted before the password check, so a burst cannot get more than 10 tries.
+    const burst = await Promise.all(Array.from({ length: 12 }, () => post('nope')));
+    assert.deepEqual(burst.map((r) => r.status).sort(), [...Array(10).fill(401), 429, 429]);
+    const locked = await post('pw');
+    assert.equal(locked.status, 429);
+    assert.equal(locked.headers.get('retry-after'), '900');
+    assert.match(await locked.text(), /失败次数太多/);
+    assert.equal((await post('pw', '203.0.113.8')).status, 303, 'another client is not affected');
+    t += 15 * 60 * 1000;
+    assert.equal((await post('pw')).status, 303, 'the window passed');
+    assert.equal((await post('nope')).status, 401, 'success reset the count');
   });
 
   test('logout clears the cookie', async () => {
@@ -204,16 +293,56 @@ describe('app', () => {
     assert.ok(!('excerpt' in data.items[0]));
     const all = await (await get('/api/search?machine=mac&limit=abc')).json();
     assert.equal(all.total, 1);
-    assert.deepEqual(all.facets.machine, { devbox: 2, mac: 1 });
+    assert.deepEqual(all.facets.machine, { devbox: 4, mac: 1 });
   });
 
-  test('/view renders markdown of the latest or the requested version', async () => {
-    const latest = await (await get('/view/files/devbox/tmp/a.md')).text();
-    assert.ok(latest.includes('<h1>新标题</h1>') && latest.includes('版本 2（最新）'));
+  test('/view shows md in a sandboxed iframe; the rendered md comes from /files?render=md under the sandbox CSP', async () => {
+    const latest = await get('/view/files/devbox/tmp/a.md');
+    assert.equal(latest.headers.get('content-security-policy'), PAGE_CSP);
+    const page = await latest.text();
+    assert.ok(page.includes('版本 2（最新）') && !page.includes('新标题'), 'md content is not inlined');
+    assert.ok(page.includes(`<iframe ${SANDBOX_ATTR} src="/files/files/devbox/tmp/a.md?render=md"`));
     const old = await (await get('/view/files/devbox/tmp/a.md?v=v1')).text();
-    assert.ok(old.includes('<h1>旧标题</h1>'));
+    assert.ok(old.includes('src="/files/files/devbox/tmp/a.md?render=md&amp;v=v1"'));
+
+    const rendered = await get('/files/files/devbox/tmp/a.md?render=md&v=v1');
+    assert.equal(rendered.status, 200);
+    assert.equal(rendered.headers.get('content-type'), 'text/html; charset=utf-8');
+    assert.equal(rendered.headers.get('content-security-policy'), SANDBOX_CSP);
+    assert.equal(rendered.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(await rendered.text(), /<h1>旧标题<\/h1>/);
+
     assert.equal((await get('/view/files/devbox/tmp/a.md?v=nope')).status, 404);
     assert.equal((await get('/view/files/devbox/nothere.md')).status, 404);
+    const huge = await (await get('/view/files/devbox/tmp/huge.md')).text();
+    assert.ok(huge.includes('文件太大') && !huge.includes('<iframe'));
+    assert.equal((await get('/files/files/devbox/tmp/huge.md?render=md')).status, 413);
+    // render=md on a non-md file is ignored: the file itself, still sandboxed.
+    const notMd = await get('/files/files/devbox/tmp/site/a.html?render=md');
+    assert.equal(notMd.headers.get('content-security-policy'), SANDBOX_CSP);
+    assert.equal(await notMd.text(), '<p>hi</p>');
+  });
+
+  test('a <script> in an archived md never reaches an app-origin page', async () => {
+    const view = await get('/view/files/devbox/tmp/evil.md');
+    assert.equal(view.status, 200);
+    const page = await view.text();
+    assert.ok(!page.includes('fetch("/api/search")') && !page.includes('<h1>Evil'));
+    const rendered = await get('/files/files/devbox/tmp/evil.md?render=md');
+    assert.equal(rendered.headers.get('content-security-policy'), SANDBOX_CSP);
+    assert.ok((await rendered.text()).includes('<script>fetch("/api/search")</script>'), 'only inside the sandboxed document');
+  });
+
+  test('app pages carry the page CSP and nosniff', async () => {
+    for (const p of ['/', '/view/files/devbox/tmp/site/a.html', '/view/files/devbox/nothere.md']) {
+      const r = await get(p);
+      assert.equal(r.headers.get('content-security-policy'), PAGE_CSP, p);
+      assert.equal(r.headers.get('x-content-type-options'), 'nosniff', p);
+    }
+    assert.equal((await fetch(base + '/login')).headers.get('content-security-policy'), PAGE_CSP);
+    assert.match(PAGE_CSP, /media-src 'self' https:\/\/\*\.amazonaws\.com/);
+    assert.match(PAGE_CSP, /frame-src 'self' https:\/\/\*\.amazonaws\.com/);
+    assert.match(PAGE_CSP, /frame-ancestors 'self'/);
   });
 
   test('/files streams small files, presigns videos and large files, rejects other prefixes', async () => {
@@ -221,9 +350,18 @@ describe('app', () => {
     assert.equal(html.status, 200);
     assert.equal(html.headers.get('content-type'), 'text/html; charset=utf-8');
     assert.equal(html.headers.get('cache-control'), 'private, max-age=60');
+    assert.equal(html.headers.get('content-security-policy'), SANDBOX_CSP);
+    assert.equal(html.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(await html.text(), '<p>hi</p>');
+    const svg = await get('/files/files/devbox/tmp/site/chart.svg');
+    assert.equal(svg.headers.get('content-security-policy'), SANDBOX_CSP);
+    const png = await get('/files/files/devbox/tmp/site/chart.png');
+    assert.equal(png.status, 200);
+    assert.equal(png.headers.get('content-security-policy'), null);
+    assert.equal(png.headers.get('x-content-type-options'), 'nosniff');
     const md = await get('/files/files/devbox/tmp/a.md?v=v1');
     assert.equal(md.headers.get('content-type'), 'text/markdown; charset=utf-8');
+    assert.equal(md.headers.get('content-security-policy'), null);
     assert.equal(await md.text(), '# 旧标题');
     const video = await get('/files/files/mac/v.mp4');
     assert.equal(video.status, 302);

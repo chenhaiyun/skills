@@ -163,12 +163,17 @@ pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc �
 
 - 监听 `AWS_LAMBDA_HTTP_ENDPOINT`（格式 `host:port`），入口 `index.js`，Node.js 内置 `http`，不用框架。
 - 环境变量：`BUCKET`、`PASSWORD_HASH`。`PASSWORD_HASH` 是 scrypt 的 `salt:hash`，在本地算好后作为 NoEcho 参数传进来；cookie 签名密钥由它用 HMAC 派生，不另外存。
-- 登录：`GET/POST /login`，成功后发 30 天有效的 `HttpOnly; Secure; SameSite=Lax` cookie。其它路径没登录时，页面请求跳到 `/login`，API 请求返回 401。
+- 登录：`GET/POST /login`，成功后发 30 天有效的 `HttpOnly; Secure; SameSite=None` cookie。其它路径没登录时，页面请求跳到 `/login`，API 请求返回 401。
+  - 密码错了固定等 1 秒再回答。同一个 IP 15 分钟内错 10 次以后返回 429。
+  - 登录后跳回的 `next` 只能是本站路径。
+- 产物内容不可信，因为 `/tmp` 里可能有下载来的文件，所以产物里的脚本不能以本站身份运行。
+  - html、htm、svg 和渲染后的 md 都带 `Content-Security-Policy: sandbox allow-scripts allow-popups allow-forms allow-modals`，预览 iframe 也加 `sandbox`。
+  - 沙箱里的页面加载同目录的相对图片时算跨站请求，所以 cookie 用 `SameSite=None`。因此任何 GET 路由都不能改状态。
 - `GET /api/search?q=&machine=&project=&type=&offset=&limit=`：返回命中的条目（不含 `excerpt`）和各筛选项的计数。`index/*.json` 按 ETag 缓存。
   - 搜索规则：按空格拆成多个词，每个词都要在某个字段里出现（不区分大小写，按子串匹配，中文也能搜）。
   - 排序：标题或文件名命中的排前面，其次是描述和标签命中的，同一档里新的在前。
 - `GET /view/<key>`：标题、描述、需求原话、元数据、历史版本列表，下面是预览区。
-  - md：渲染后显示。
+  - md：iframe 打开 `/files/<key>?render=md`，在沙箱里渲染。
   - html、pdf：iframe 打开 `/files/<key>`。
   - office 文件：iframe 打开 PDF 预览；没有预览就只给下载链接。
   - 图片：`<img>`。

@@ -2,20 +2,39 @@
 import { pipeline } from 'node:stream/promises';
 import { mergeIndexes, search } from '../lib/search.mjs';
 import { clearCookie, COOKIE, parseCookies, safeNext, sessionCookie, sessionKey, signSession, verifyPassword, verifySession } from './auth.mjs';
-import { listPage, loginPage, notFoundPage, viewPage } from './pages.mjs';
-import { contentType, isVideo, LARGE_BYTES, safeKey } from './util.mjs';
+import { listPage, loginPage, markdownPage, notFoundPage, viewPage } from './pages.mjs';
+import { contentType, isActive, isMarkdown, isVideo, LARGE_BYTES, safeKey, SANDBOX_CSP } from './util.mjs';
 
 const MD_RENDER_MAX = 2 * 1024 * 1024;
 const PRESIGN_SECONDS = 300;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_FAILURES = 10;
+
+// The app's own pages: inline script and style only, previews in same-origin (sandboxed) iframes. Videos, and files
+// over LARGE_BYTES, are 302s to presigned S3 URLs, so media, frames and images may also come from S3.
+const S3 = 'https://*.amazonaws.com';
+export const PAGE_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  `img-src 'self' data: ${S3}`,
+  `media-src 'self' ${S3}`,
+  `frame-src 'self' ${S3}`,
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join('; ');
 
 /** A store error meaning the object or version does not exist. */
 export class NotFound extends Error {}
 
 function send(res, status, body, headers = {}) {
-  res.writeHead(status, { 'Cache-Control': 'no-store', ...headers });
+  res.writeHead(status, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers });
   res.end(body);
 }
-const html = (res, status, body, headers) => send(res, status, body, { 'Content-Type': 'text/html; charset=utf-8', ...headers });
+const html = (res, status, body, headers) =>
+  send(res, status, body, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, ...headers });
 const json = (res, status, body) => send(res, status, JSON.stringify(body), { 'Content-Type': 'application/json; charset=utf-8' });
 
 async function readBody(req, max = 16 * 1024) {
@@ -35,14 +54,25 @@ async function streamToString(body) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+/** The client address: the last X-Forwarded-For hop (added by the endpoint in front of us; earlier hops are whatever
+ * the client sent), else the socket. */
+function clientIp(req) {
+  const xff = req.headers['x-forwarded-for'];
+  const last = xff ? xff.split(',').at(-1).trim() : '';
+  return last || req.socket.remoteAddress || '';
+}
+
 /**
  * store: { indexes() -> index docs, versions(key) -> [{versionId, lastModified, size}] newest first,
  *          head(key, v) -> {size}, get(key, v) -> {body: Readable, size}, presign(key, v, contentType, seconds) -> url }
  *          Missing objects or versions reject with NotFound.
- * renderMarkdown: (text) -> html
+ * renderMarkdown: (text) -> html. Its output is untrusted and only ever served under SANDBOX_CSP.
+ * failDelayMs: how long a wrong password waits before the answer.
  */
-export function createApp({ store, passwordHash, renderMarkdown, now = () => Date.now() }) {
+export function createApp({ store, passwordHash, renderMarkdown, now = () => Date.now(), failDelayMs = 1000 }) {
   const key = sessionKey(passwordHash);
+  // client ip -> {count, since}: login attempts in the current window. In memory, so per Lambda instance.
+  const attempts = new Map();
 
   async function entries() {
     return mergeIndexes(await store.indexes());
@@ -53,9 +83,22 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
     if (req.method !== 'POST') return send(res, 405, 'Method Not Allowed', { Allow: 'GET, POST' });
     const form = new URLSearchParams(await readBody(req));
     const next = safeNext(form.get('next'));
+    const t = now();
+    for (const [ip, a] of attempts) if (t - a.since >= LOGIN_WINDOW_MS) attempts.delete(ip);
+    const ip = clientIp(req);
+    const a = attempts.get(ip) ?? { count: 0, since: t };
+    if (a.count >= LOGIN_MAX_FAILURES) {
+      const retry = Math.ceil((a.since + LOGIN_WINDOW_MS - t) / 1000);
+      return html(res, 429, loginPage({ error: '失败次数太多，请 15 分钟后再试', next }), { 'Retry-After': String(retry) });
+    }
+    // Counted before the check, so parallel guesses cannot all slip in before the first one fails.
+    a.count++;
+    attempts.set(ip, a);
     if (!(await verifyPassword(form.get('password') ?? '', passwordHash))) {
+      await new Promise((r) => setTimeout(r, failDelayMs));
       return html(res, 401, loginPage({ error: '密码不对', next }));
     }
+    attempts.delete(ip);
     return send(res, 303, '', { Location: next, 'Set-Cookie': sessionCookie(signSession(key, now())) });
   }
 
@@ -80,13 +123,31 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
     const versions = await store.versions(k);
     const v = url.searchParams.get('v') || null;
     if (v && !versions.some((x) => x.versionId === v)) return html(res, 404, notFoundPage('找不到这个版本'));
-    let markdownHtml = null;
+    let markdownTooLarge = false;
     if (entry.type === 'md') {
-      const obj = await store.get(k, v);
-      if (obj.size <= MD_RENDER_MAX) markdownHtml = renderMarkdown(await streamToString(obj.body));
-      else obj.body.destroy?.();
+      try {
+        markdownTooLarge = (await store.head(k, v)).size > MD_RENDER_MAX;
+      } catch (err) {
+        if (err instanceof NotFound) return html(res, 404, notFoundPage('这个产物不在归档里'));
+        throw err;
+      }
     }
-    return html(res, 200, viewPage({ entry, versions, versionId: v, markdownHtml }));
+    return html(res, 200, viewPage({ entry, versions, versionId: v, markdownTooLarge }));
+  }
+
+  /** `/files/<md>?render=md`: the md as a standalone html page, sandboxed like an archived html. */
+  async function renderedMarkdown(res, k, v) {
+    const obj = await store.get(k, v);
+    if (obj.size > MD_RENDER_MAX) {
+      obj.body.destroy?.();
+      return send(res, 413, 'Too large to render');
+    }
+    const page = markdownPage(k.slice(k.lastIndexOf('/') + 1), renderMarkdown(await streamToString(obj.body)));
+    return send(res, 200, page, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy': SANDBOX_CSP,
+      'Cache-Control': 'private, max-age=60',
+    });
   }
 
   async function file(req, res, url, tail) {
@@ -95,11 +156,18 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
     const v = url.searchParams.get('v') || null;
     const type = contentType(k);
     try {
+      if (url.searchParams.get('render') === 'md' && isMarkdown(k)) return await renderedMarkdown(res, k, v);
       if (isVideo(k) || (await store.head(k, v)).size > LARGE_BYTES) {
         return send(res, 302, '', { Location: await store.presign(k, v, type, PRESIGN_SECONDS) });
       }
       const obj = await store.get(k, v);
-      res.writeHead(200, { 'Content-Type': type, 'Content-Length': obj.size, 'Cache-Control': 'private, max-age=60' });
+      res.writeHead(200, {
+        'Content-Type': type,
+        'Content-Length': obj.size,
+        'Cache-Control': 'private, max-age=60',
+        'X-Content-Type-Options': 'nosniff',
+        ...(isActive(k) ? { 'Content-Security-Policy': SANDBOX_CSP } : {}),
+      });
       if (req.method === 'HEAD') {
         obj.body.destroy?.();
         return res.end();

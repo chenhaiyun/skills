@@ -31,6 +31,17 @@ const ext = (key) => {
 
 export const contentType = (key) => MIME[ext(key)] ?? 'application/octet-stream';
 export const isVideo = (key) => VIDEO.has(ext(key));
+export const isMarkdown = (key) => contentType(key).startsWith('text/markdown');
+/** Archived types a browser would run script in: always served under SANDBOX_CSP. */
+export const isActive = (key) => /^(text\/html|image\/svg\+xml)/.test(contentType(key));
+
+/**
+ * Archived content is untrusted (the watcher archives /tmp). html, svg and rendered md get this CSP, which gives the
+ * document an opaque origin: its scripts run, but never with the app's origin, cookies or APIs. The preview iframes
+ * carry the same flags as their `sandbox` attribute.
+ */
+export const SANDBOX = 'allow-scripts allow-popups allow-forms allow-modals';
+export const SANDBOX_CSP = `sandbox ${SANDBOX}`;
 
 /**
  * The S3 key a `/files/...` (or `/view/...`) URL path tail names, or null when it is not a safe key
@@ -54,6 +65,8 @@ export function safeKey(rawTail, prefixes = ['files/', 'previews/']) {
 export const keyPath = (key) => key.split('/').map(encodeURIComponent).join('/');
 
 export const fileUrl = (key, versionId) => `/files/${keyPath(key)}${versionId ? `?v=${encodeURIComponent(versionId)}` : ''}`;
+/** The md file rendered as a standalone sandboxed html page; sits next to the md so its relative links resolve. */
+export const markdownUrl = (key, versionId) => `/files/${keyPath(key)}?render=md${versionId ? `&v=${encodeURIComponent(versionId)}` : ''}`;
 export const viewUrl = (key, versionId) => `/view/${keyPath(key)}${versionId ? `?v=${encodeURIComponent(versionId)}` : ''}`;
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
