@@ -1,0 +1,19 @@
+{
+  "skill_name": "mingfeiq-brand",
+  "evals": [
+    {
+      "id": 1,
+      "name": "proposal-deck",
+      "prompt": "我要给一家做汽车零部件的客户（华东精工）提一个 AI 视觉质检的试点方案，帮我做一份 8 页左右的提案。试点数据：缺陷检出率从 82% 提到 96%，人工复检时间从每批 40 分钟降到 12 分钟，误报率 3.1%。试点周期 6 周，需要客户提供 2 名产线工程师。",
+      "expected_output": "An 8-ish slide deck in MingfeiQ brand delivered as PPTX, HTML and PDF, with a shadcn chart of the given numbers only, no invented figures or contacts.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "name": "weekly-report",
+      "prompt": "把下面的周报整理成一份正式报告发给老板：本周完成 3 件事：① 上线检索服务 v2，P95 延迟从 820ms 降到 310ms；② 修复 14 个工单；③ 完成 2 场客户访谈。每天调用量：周一 1200，周二 1350，周三 1480，周四 1610，周五 1720。下周计划：灰度到 30% 用户，补充监控告警。",
+      "expected_output": "A MingfeiQ-branded report delivered as HTML and PDF (plus PPT if a deck is made), with a line or bar chart of the daily calls, only the given numbers.",
+      "files": []
+    }
+  ]
+}
