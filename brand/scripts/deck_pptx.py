@@ -276,8 +276,9 @@ def s_cards(deck, d, idx):
         rect(s, x, y0 + 0.15, cw, ch, th["surface"], th["border"])
         rect(s, x, y0 + 0.15, cw, 0.07, col)
         label_col = col if contrast(col, th["surface"]) >= 4.5 else th["muted"]  # light accents: bar only
-        text(s, x + 0.35, y0 + 0.55, cw - 0.7, 0.3, cd.get("label", f"{i + 1:02d}"), "kicker", label_col)
-        text(s, x + 0.35, y0 + 0.95, cw - 0.7, 0.8, cd["title"], "heading", th["fg"])
+        # the label sits under the title as its meta line, never above it as an eyebrow
+        text(s, x + 0.35, y0 + 0.5, cw - 0.7, 0.8, cd["title"], "heading", th["fg"])
+        text(s, x + 0.35, y0 + 1.2, cw - 0.7, 0.3, cd.get("label", f"{i + 1:02d}"), "kicker", label_col)
         text(s, x + 0.35, y0 + 1.75, cw - 0.7, ch - 1.8, cd.get("text", ""), "small", th["muted"])
 
 
@@ -485,6 +486,9 @@ def build(spec: dict, out: Path) -> Path:
             fn(deck, sd, i)
     finally:
         deck.charts.close()
+    props = deck.prs.core_properties  # otherwise the default template's author shows up
+    props.author = props.last_modified_by = "MingfeiQ"
+    props.title = strip_marks(spec.get("title", ""))
     out.parent.mkdir(parents=True, exist_ok=True)
     deck.save(out)
     return out
