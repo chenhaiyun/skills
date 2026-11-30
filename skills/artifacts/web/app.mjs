@@ -12,6 +12,7 @@ const LOGIN_MAX_FAILURES = 10;
 // All clients together: past this, wrong passwords wait 5x longer. A slowdown, not a lockout, so nobody can
 // lock the owner out by failing on purpose; a client varying its IP or X-Forwarded-For still gets slowed.
 const LOGIN_MAX_FAILURES_TOTAL = 100;
+const ATTEMPTS_MAX = 10_000;
 
 // The app's own pages: inline script and style only, previews in same-origin (sandboxed) iframes. Videos, and files
 // over LARGE_BYTES, are 302s to presigned S3 URLs, so media, frames and images may also come from S3.
@@ -76,6 +77,7 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
   const key = sessionKey(passwordHash);
   // client ip -> {count, since}: login attempts in the current window. In memory, so per Lambda instance.
   const attempts = new Map();
+  let total = 0; // sum of attempts' counts
 
   async function entries() {
     return mergeIndexes(await store.indexes());
@@ -87,22 +89,26 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
     const form = new URLSearchParams(await readBody(req));
     const next = safeNext(form.get('next'));
     const t = now();
-    for (const [ip, a] of attempts) if (t - a.since >= LOGIN_WINDOW_MS) attempts.delete(ip);
+    const forget = (ip, a) => { attempts.delete(ip); total -= a.count; };
+    for (const [ip, a] of attempts) if (t - a.since >= LOGIN_WINDOW_MS) forget(ip, a);
+    // Bounded memory: past ATTEMPTS_MAX addresses the oldest are dropped (a Map iterates in insertion order).
+    for (const [ip, a] of attempts) { if (attempts.size < ATTEMPTS_MAX) break; forget(ip, a); }
     const ip = clientIp(req);
     const a = attempts.get(ip) ?? { count: 0, since: t };
-    const busy = [...attempts.values()].reduce((n, x) => n + x.count, 0) >= LOGIN_MAX_FAILURES_TOTAL;
     if (a.count >= LOGIN_MAX_FAILURES) {
       const retry = Math.ceil((a.since + LOGIN_WINDOW_MS - t) / 1000);
       return html(res, 429, loginPage({ error: '失败次数太多，请 15 分钟后再试', next }), { 'Retry-After': String(retry) });
     }
+    const busy = total >= LOGIN_MAX_FAILURES_TOTAL;
     // Counted before the check, so parallel guesses cannot all slip in before the first one fails.
     a.count++;
+    total++;
     attempts.set(ip, a);
     if (!(await verifyPassword(form.get('password') ?? '', passwordHash))) {
       await new Promise((r) => setTimeout(r, busy ? failDelayMs * 5 : failDelayMs));
       return html(res, 401, loginPage({ error: '密码不对', next }));
     }
-    attempts.delete(ip);
+    forget(ip, a);
     return send(res, 303, '', { Location: next, 'Set-Cookie': sessionCookie(signSession(key, now())) });
   }
 
