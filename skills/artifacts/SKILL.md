@@ -1,0 +1,41 @@
+---
+name: artifacts
+description: Archive of every agent artifact (md, html, pdf, pptx, docx, xlsx, images, videos) the user's dev machines produce, auto-uploaded to S3 with a generated description and searchable and previewable on a password-protected web page. Use it to find an artifact from an earlier session ("找一下上周那个架构图", "之前做的那个 PPT 在哪"), to give the user a preview link for a file you just made, to add a note to an archived file, or to set the archive up on an AWS account or a new machine.
+---
+
+# artifacts
+
+On each installed machine a background watcher uploads new and changed artifacts on its own: files git doesn't track, under `~/.t3/worktrees`, `~/.codex/worktrees`, `/tmp` and the top level of `~`. You never upload by hand to make something archived. Each entry records the session's human prompt and a Bedrock-written title, description and tags, so plain-language searches hit.
+
+The CLI is `artifacts` (installed to `~/.local/bin`). If it is missing, the machine isn't set up: see **Setting up**.
+
+## Finding an earlier artifact
+
+```bash
+artifacts search 架构图 shop               # every word must match somewhere
+artifacts search 成本 --type html --project shop --json
+```
+
+Searches cover all machines and match name, title, description, tags, note, the original prompt and the start of the text. Reply with the title, one line on what it is, and its preview link. Types: `md html pdf office image video`.
+
+## Handing over a file you just made
+
+Give the user its preview link next to the local path:
+
+```bash
+artifacts upload <file>   # archives it now (idempotent) and prints the preview link
+```
+
+`artifacts url <file>` prints the link of a file that is already archived. When you know something the description can't see (what the file is for, which version is final), record it: `artifacts note <file> "终版，发给客户的那份"`.
+
+## Setting up
+
+Each step is idempotent; rerun it to update.
+
+1. **Once per AWS account**: `artifacts deploy --region <region>` (from the skill folder: `node <skill>/bin/artifacts.mjs deploy`). It creates one versioned S3 bucket and one Lambda Web Function with CloudFormation, and asks for the site password the first time. Creating AWS resources costs money, so confirm with the user before the first deploy.
+2. **Once per machine**: `node <skill>/bin/artifacts.mjs install [--machine <short name>] [--root <extra dir>]`. It needs Node.js 22+, git, and AWS credentials that can use the stack. If write access is denied, it prints the writer policy ARN to attach; attaching IAM policies is the user's call.
+3. Optional, to archive older files: `artifacts backfill --days 30` lists the count and size; after the user agrees, rerun it with `--yes`.
+
+`artifacts status` shows the service state, site URL and counts. Logs: `journalctl --user -u artifacts -f` (Linux) or `~/Library/Logs/artifacts.log` (macOS). Office previews need LibreOffice with Impress, Writer and Calc (`soffice`), and video descriptions need `ffmpeg`. When either is missing, the file is still archived and the entry shows the error.
+
+Design and data format: `docs/specs/artifacts.md` in the source repo (github.com/tyyzqmf/skills).

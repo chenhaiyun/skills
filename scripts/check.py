@@ -51,13 +51,23 @@ for s in skills:
         errors.append(f"{s.relative_to(ROOT)}: not listed in any plugin in .claude-plugin/marketplace.json")
 
 for s in skills:
-    if (s / "tests").is_dir():
+    if any((s / "tests").glob("test*.py")):
         r = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(s / "tests"), "-t", str(s / "tests")],
                            capture_output=True, text=True, env={"PYTHONDONTWRITEBYTECODE": "1", **dict(__import__("os").environ)})
         last = (r.stderr.strip().splitlines() or ["?"])[-1]
         print(f"{s.relative_to(ROOT)} tests: {last}")
         if r.returncode:
             errors.append(f"{s.relative_to(ROOT)}: tests failed\n{r.stderr[-2000:]}")
+    # Node skills: tests/*.test.mjs run with node --test (needs `npm ci` in the skill first)
+    if node_tests := sorted(str(p) for p in (s / "tests").glob("*.test.mjs")):
+        if (s / "package.json").exists() and not (s / "node_modules").is_dir():
+            errors.append(f"{s.relative_to(ROOT)}: run `npm ci` in {s.relative_to(ROOT)} before the checks")
+            continue
+        r = subprocess.run(["node", "--test", *node_tests], capture_output=True, text=True, cwd=s)
+        tail = [l for l in r.stdout.splitlines() if l.startswith(("ℹ pass", "ℹ fail"))]
+        print(f"{s.relative_to(ROOT)} node tests: {', '.join(t[2:] for t in tail) or '?'}")
+        if r.returncode:
+            errors.append(f"{s.relative_to(ROOT)}: node tests failed\n{r.stdout[-3000:]}{r.stderr[-1000:]}")
 
 print(f"{len(skills)} skill(s) checked")
 if errors:
