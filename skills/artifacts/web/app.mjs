@@ -89,26 +89,33 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
     const form = new URLSearchParams(await readBody(req));
     const next = safeNext(form.get('next'));
     const t = now();
-    const forget = (ip, a) => { attempts.delete(ip); total -= a.count; };
+    const forget = (ip, a) => {
+      if (attempts.get(ip) !== a) return; // already expired by another request
+      attempts.delete(ip);
+      total -= a.count;
+    };
     for (const [ip, a] of attempts) if (t - a.since >= LOGIN_WINDOW_MS) forget(ip, a);
-    // Bounded memory: past ATTEMPTS_MAX addresses the oldest are dropped (a Map iterates in insertion order).
-    for (const [ip, a] of attempts) { if (attempts.size < ATTEMPTS_MAX) break; forget(ip, a); }
     const ip = clientIp(req);
-    const a = attempts.get(ip) ?? { count: 0, since: t };
-    if (a.count >= LOGIN_MAX_FAILURES) {
+    let a = attempts.get(ip);
+    if (a && a.count >= LOGIN_MAX_FAILURES) {
       const retry = Math.ceil((a.since + LOGIN_WINDOW_MS - t) / 1000);
       return html(res, 429, loginPage({ error: '失败次数太多，请 15 分钟后再试', next }), { 'Retry-After': String(retry) });
     }
-    const busy = total >= LOGIN_MAX_FAILURES_TOTAL;
+    // Entries only leave when their window ends. When the map is full, new addresses go untracked but always get
+    // the slow answer, so memory stays bounded without dropping anyone's lockout.
+    const full = !a && attempts.size >= ATTEMPTS_MAX;
+    const busy = full || total >= LOGIN_MAX_FAILURES_TOTAL;
+    if (!a && !full) attempts.set(ip, (a = { count: 0, since: t }));
     // Counted before the check, so parallel guesses cannot all slip in before the first one fails.
-    a.count++;
-    total++;
-    attempts.set(ip, a);
+    if (a) {
+      a.count++;
+      total++;
+    }
     if (!(await verifyPassword(form.get('password') ?? '', passwordHash))) {
       await new Promise((r) => setTimeout(r, busy ? failDelayMs * 5 : failDelayMs));
       return html(res, 401, loginPage({ error: '密码不对', next }));
     }
-    forget(ip, a);
+    if (a) forget(ip, a);
     return send(res, 303, '', { Location: next, 'Set-Cookie': sessionCookie(signSession(key, now())) });
   }
 
