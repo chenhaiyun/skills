@@ -1,0 +1,73 @@
+/* Generated from tokens.json by build_assets.py. Do not edit by hand. */
+
+@font-face { font-family: 'Space Grotesk'; src: url('../fonts/SpaceGrotesk-Medium.ttf') format('truetype'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Space Grotesk'; src: url('../fonts/SpaceGrotesk-Bold.ttf') format('truetype'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('../fonts/Inter-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('../fonts/Inter-Medium.ttf') format('truetype'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('../fonts/Inter-SemiBold.ttf') format('truetype'); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('../fonts/Inter-Bold.ttf') format('truetype'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url('../fonts/JetBrainsMono-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url('../fonts/JetBrainsMono-Medium.ttf') format('truetype'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url('../fonts/JetBrainsMono-Bold.ttf') format('truetype'); font-weight: 700; font-style: normal; font-display: swap; }
+
+:root {
+  --mq-primary: #1F4D3F;
+  --mq-primary-text: #1F4D3F;
+  --mq-secondary: #6E8F82;
+  --mq-accent: #C9A24A;
+  --mq-primary-50: #EFF3F2;
+  --mq-primary-100: #DDE4E2;
+  --mq-primary-200: #BCCAC5;
+  --mq-primary-300: #8FA69F;
+  --mq-primary-400: #597B71;
+  --mq-primary-500: #1F4D3F;
+  --mq-primary-600: #1B4236;
+  --mq-primary-700: #16362C;
+  --mq-primary-800: #112A22;
+  --mq-primary-900: #0C1D18;
+  --mq-chart-1: #1F4D3F;
+  --mq-chart-2: #6E8F82;
+  --mq-chart-3: #C9A24A;
+  --mq-chart-4: #4B6F8F;
+  --mq-chart-5: #B0674E;
+  --mq-chart-6: #8C928E;
+  --mq-success: #1F4D3F;
+  --mq-warning: #C98A1E;
+  --mq-danger: #C4472D;
+  --mq-info: #4B6F8F;
+  --mq-font-display: 'Space Grotesk', 'Noto Sans SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --mq-font-body: 'Inter', 'Noto Sans SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --mq-font-mono: 'JetBrains Mono', 'Noto Sans Mono CJK SC', ui-monospace, monospace;
+  --mq-radius-sm: 3px;
+  --mq-radius-md: 6px;
+  --mq-radius-lg: 10px;
+  --mq-chart-muted: #BCCAC5;
+  --mq-ink: #0F1413;
+  --mq-ink-fg: #ECEEED;
+  --mq-on-primary: #FFFFFF;
+  --mq-dark-bg: #0F1413;
+  --mq-dark-surface: #1A211E;
+  --mq-dark-border: #333D3A;
+  --mq-dark-muted: #91A19C;
+  --mq-dark-fg: #ECEEED;
+  --mq-dark-primary: #3F9D80;
+  --mq-bg: #F7F8F8;
+  --mq-surface: #FFFFFF;
+  --mq-border: #DEE3E1;
+  --mq-fg: #18201D;
+  --mq-muted: #5F736C;
+  --mq-tint: #E9EDEC;
+}
+
+[data-theme="dark"] {
+  --mq-bg: #0F1413;
+  --mq-surface: #1A211E;
+  --mq-border: #333D3A;
+  --mq-fg: #ECEEED;
+  --mq-muted: #91A19C;
+  --mq-primary: #3F9D80;
+  --mq-primary-text: #3F9D80;
+  --mq-tint: #13211D;
+  --mq-chart-1: #3F9D80;
+  --mq-chart-muted: #21483C;
+}
