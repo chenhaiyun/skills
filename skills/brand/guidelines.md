@@ -96,7 +96,7 @@ footer: 品牌规范 v1.1
 <div style="--c:{{var:color.chart.0}}"><b>1</b><code>{{color.chart.0}}</code></div><div style="--c:{{var:color.chart.1}}"><b>2</b><code>{{color.chart.1}}</code></div><div style="--c:{{var:color.chart.2}}"><b>3</b><code>{{color.chart.2}}</code></div><div style="--c:{{var:color.chart.3}}"><b>4</b><code>{{color.chart.3}}</code></div><div style="--c:{{var:color.chart.4}}"><b>5</b><code>{{color.chart.4}}</code></div><div style="--c:{{var:color.chart.5}}"><b>6</b><code>{{color.chart.5}}</code></div>
 </div>
 
-- 所有图表都用 [shadcn/ui Chart](https://ui.shadcn.com/charts)（基于 Recharts）绘制，支持柱状、折线、面积、环形、雷达五种。HTML 里可以交互，PDF 里是矢量图，PPT 里是同一张图表的高清图片。
+- 所有图表都按 [shadcn/ui Chart](https://ui.shadcn.com/charts) 的官方图表块（基于 Recharts）绘制：图表放在 shadcn 的 Card 里，顶部写图表名和说明，底部写数据来源。支持柱状、折线、面积、环形、雷达五种。HTML 里可以交互，PDF 里是矢量图，PPT 里是同一张图表的高清图片。
 - 多系列按 1→6 顺序取色，超过 6 个系列请合并为“其他”。
 - 单系列图表用 **色阶 200 打底 + 主色高亮关键项**，让读者一眼看到结论。
 - 网格线用 border 色，坐标文字用 muted 色；图下方注明“来源：…”。

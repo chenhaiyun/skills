@@ -65,13 +65,14 @@ These rules are why the documents don't read as machine-made. `mq.py` enforces t
 
 ## Charts
 
-Charts are always shadcn/ui charts from `charts/dist`. Never draw them by hand or with another library. They are interactive in HTML, vector in PDF, and a 3× image in PPT. Describe a chart as a spec, either in a `chart` slide or in a ```` ```chart ```` JSON block in Markdown:
+Charts are always shadcn/ui charts from `charts/dist`, drawn like the official blocks on ui.shadcn.com/charts: a shadcn Card with the chart inside. Never draw them by hand or with another library. They are interactive in HTML, vector in PDF, and a 3× image in PPT. Describe a chart as a spec, either in a `chart` slide or in a ```` ```chart ```` JSON block in Markdown:
 
 ```json
-{"chart": "bar", "categories": ["Q1", "Q2"], "series": [{"name": "营收", "values": [12, 18]}], "highlight": "last", "labels": true}
+{"chart": "bar", "categories": ["Q1", "Q2"], "series": [{"name": "营收", "values": [12, 18]}], "highlight": "last", "labels": true,
+ "card": {"title": "季度营收", "description": "单位：万元"}, "source": "2026 年财务报表"}
 ```
 
-The `chart` field takes `bar`, `hbar`, `stacked`, `line`, `area`, `pie` or `radar`. The other fields are in the deck README. Add `"native": true` on a slide only when the user needs to edit the data in PowerPoint; it then loses the shadcn look.
+The `chart` field takes `bar`, `hbar`, `stacked`, `line`, `area`, `pie` or `radar`. `card` gives the card's title and description, and `source` goes in its footer. The other fields are in the deck README. Add `"native": true` on a slide only when the user needs to edit the data in PowerPoint; it then loses the shadcn look.
 
 ## Colour variants
 

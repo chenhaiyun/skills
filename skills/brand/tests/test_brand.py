@@ -95,11 +95,19 @@ class Charts(unittest.TestCase):
         spec = htmlkit.normalize_chart({**self.base, "chart": "bar", "highlight": "last", "title": "x", "native": True})
         self.assertEqual(spec, {"type": "bar", **self.base, "highlight": "last"})
 
+    def test_card_text_reaches_the_renderer(self):
+        card = {"title": "季度营收", "description": "单位：万元"}
+        spec = htmlkit.normalize_chart({**self.base, "chart": "bar", "card": card, "source": "财务报表"})
+        self.assertEqual((spec["card"], spec["source"]), (card, "财务报表"))
+
     def test_bad_specs_stop(self):
         bad = [{**self.base, "chart": "donut"},
                {**self.base, "chart": "bar", "series": [{"name": "s", "values": [1]}]},
                {**self.base, "chart": "bar", "series": [{"name": "s", "values": [1, "2"]}]},
                {**self.base, "chart": "bar", "highlight": 2},
+               {**self.base, "chart": "bar", "card": "标题"},
+               {**self.base, "chart": "bar", "card": {"title": "x", "footer": "y"}},
+               {**self.base, "chart": "bar", "source": 3},
                {"chart": "bar", "categories": ["a"]}]
         for spec in bad:
             with self.assertRaises(SystemExit, msg=spec):

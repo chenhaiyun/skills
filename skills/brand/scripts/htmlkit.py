@@ -43,7 +43,7 @@ def chromium() -> str:
 CHART_KINDS = {"bar": {"type": "bar"}, "hbar": {"type": "bar", "horizontal": True},
                "stacked": {"type": "bar", "stacked": True}, "line": {"type": "line"},
                "area": {"type": "area"}, "pie": {"type": "pie"}, "radar": {"type": "radar"}}
-CHART_FIELDS = ("categories", "series", "labels", "unit", "yAxis", "highlight", "donut", "center")
+CHART_FIELDS = ("categories", "series", "labels", "unit", "yAxis", "highlight", "donut", "center", "card", "source")
 
 
 def normalize_chart(spec: dict, where: str = "chart") -> dict:
@@ -68,6 +68,12 @@ def normalize_chart(spec: dict, where: str = "chart") -> dict:
     hi = spec.get("highlight")
     if hi is not None and hi != "last" and not (isinstance(hi, int) and 0 <= hi < len(cats)):
         bad(f'"highlight" must be "last" or an index from 0 to {len(cats) - 1}; got {hi!r}')
+    card = spec.get("card")
+    if card is not None and not (isinstance(card, dict) and set(card) <= {"title", "description"}
+                                 and all(isinstance(v, str) for v in card.values())):
+        bad(f'"card" must be {{"title": "...", "description": "..."}}; got {card!r}')
+    if "source" in spec and not isinstance(spec["source"], str):
+        bad(f'"source" must be text; got {spec["source"]!r}')
     return {**CHART_KINDS[kind], **{k: spec[k] for k in CHART_FIELDS if k in spec}}
 
 
@@ -225,7 +231,7 @@ class ChartRenderer:
         self._page = self._browser.new_page(device_scale_factor=self.scale)
         self._tmp = Path(tempfile.mkdtemp(prefix="mq-charts-"))
         style = (f"<style>html,body{{margin:0;background:transparent}}"
-                 f".mq-chart [data-slot=chart]{{font-size:{self.font_px}px}}</style>")
+                 f".mq-chart{{font-size:{self.font_px}px}}</style>")
         host = self._tmp / "host.html"
         host.write_text(page("charts", '<div id="stage"></div>', [BASE_TOKENS_CSS], inline=False, charts=True,
                              static=True, extra_head=style), encoding="utf-8")

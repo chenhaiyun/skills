@@ -5,6 +5,7 @@
 /* Hallmark · dismissed 40 · th renders #1F4D3F on #EFF3F2 at 8.6:1 and .dont span #C4472D on #FFFFFF at 4.9:1; the static read took --mq-primary-text and --mq-surface from the dark block */
 /* Hallmark · dismissed 41 · blockquote and .bg-dark set color; blockquote sits on the light --mq-tint, the L 23% value is the [data-theme="dark"] tint */
 /* Hallmark · reworded "中性色：浅色模式 / 深色模式" to "浅色和深色中性色" · copy_lint colon-reveal names colon headings */
+/* Hallmark · dismissed F18 · data-slot="card-header" and data-slot="card-title" are the shadcn Card around each chart: shadcn marks its component parts with data-slot, and these hold the chart title text, not an image */
 /* MingfeiQ report stylesheet (A4 PDF + web). Colours and fonts come from tokens.css. */
 /* Generated from tokens.json by build_assets.py. Do not edit by hand. */
 
@@ -188,8 +189,7 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
 .stats span { display: block; font-size: 8.5pt; color: var(--mq-muted); margin-top: 1.5mm; line-height: 1.5; }
 
 /* shadcn charts: ```chart blocks become <div class="mq-chart-slot" data-mq-chart> (rendered by charts/dist) */
-.mq-chart-slot { height: 64mm; margin: 5mm 0 2mm; break-inside: avoid; }
-.mq-chart-slot [data-slot="chart"] { font-size: 7.5pt; }
+.mq-chart-slot { height: 80mm; margin: 5mm 0 2mm; break-inside: avoid; font-size: 8.5pt; }
 
 /* colour swatches (brand guide): <div class="swatches"><div style="--c:var(--mq-primary)"><b>Primary</b><code>value</code><span>usage</span></div></div> */
 .swatches { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 3mm; margin: 4mm 0 6mm; break-inside: avoid; }
@@ -258,8 +258,7 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
   .mq-web .stats span { font-size: 13px; }
   .mq-web .stats > div { border-top-width: 3px; padding-top: 12px; }
   .mq-web pre { font-size: 13px; padding: 18px 22px; overflow-x: auto; }
-  .mq-web .mq-chart-slot { height: 320px; margin: 24px 0 8px; }
-  .mq-web .mq-chart-slot [data-slot="chart"] { font-size: 13px; }
+  .mq-web .mq-chart-slot { height: 400px; margin: 24px 0 8px; font-size: 15px; }
   .mq-web figcaption, .mq-web .caption { font-size: 13px; }
   .mq-web ul > li::before { width: 6px; height: 6px; left: -18px; }
   .mq-web ul, .mq-web ol { padding-left: 22px; }
@@ -398,7 +397,7 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
 </div>
 
 <ul>
-<li>所有图表都用 <a href="https://ui.shadcn.com/charts">shadcn/ui Chart</a>（基于 Recharts）绘制，支持柱状、折线、面积、环形、雷达五种。HTML 里可以交互，PDF 里是矢量图，PPT 里是同一张图表的高清图片。</li>
+<li>所有图表都按 <a href="https://ui.shadcn.com/charts">shadcn/ui Chart</a> 的官方图表块（基于 Recharts）绘制：图表放在 shadcn 的 Card 里，顶部写图表名和说明，底部写数据来源。支持柱状、折线、面积、环形、雷达五种。HTML 里可以交互，PDF 里是矢量图，PPT 里是同一张图表的高清图片。</li>
 <li>多系列按 1→6 顺序取色，超过 6 个系列请合并为“其他”。</li>
 <li>单系列图表用 <strong>色阶 200 打底 + 主色高亮关键项</strong>，让读者一眼看到结论。</li>
 <li>网格线用 border 色，坐标文字用 muted 色；图下方注明“来源：…”。</li>

@@ -26,3 +26,6 @@
   --mq-chart-font: var(--mq-font-body, Inter, "Noto Sans SC", sans-serif);
   --mq-chart-font-mono: var(--mq-font-mono, "JetBrains Mono", monospace);
 }
+
+/* The host sets the card's font-size on the slot; the plot text is 0.85em of it, as text-xs is to a text-sm card. */
+.mq-chart [data-slot="chart"] { font-size: 0.85em; }

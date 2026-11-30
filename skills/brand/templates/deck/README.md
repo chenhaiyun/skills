@@ -22,7 +22,7 @@ Spec 结构：
 | `section` | 品牌色 | `number` `title` `subtitle` |
 | `bullets` | 浅色（`dark: true` 为深色） | `title` `kicker` `bullets[]`（字符串，或 `{title, text}`）`note: {kicker, text}` |
 | `cards` | 浅色 | `title` `kicker` `cards[]: {label, title, text}`（2–4 张） |
-| `chart` | 浅色 | 见下方图表字段，另有 `takeaway: {value, label, text}` `source` |
+| `chart` | 浅色 | 见下方图表字段，另有 `takeaway: {value, label, text}` |
 | `table` | 浅色 | `columns[]` `rows[][]` `numeric[]`（右对齐的列序号）`source` |
 | `stat` | 深色（`dark: false` 为浅色） | `value` `label` `kicker` `text` |
 | `quote` | 浅色 | `quote` `by` |
@@ -41,11 +41,15 @@ Spec 结构：
 | `labels` · `unit` · `yAxis` | 显示数值标签 · 数值单位（如 `"%"`）· 显示纵轴 |
 | `center` | 环形图中心文字 `{"value": "370", "label": "万元 / 年"}` |
 | `donut` | 饼图默认是环形；`false` 改成实心饼图 |
+| `card` | 图表卡片的标题和说明 `{"title": "...", "description": "..."}`，显示在卡片顶部 |
+| `source` | 数据来源，显示在卡片底部 |
 | `native` | `true` 时 PPT 里改用可编辑的 PowerPoint 原生图表，但不再是 shadcn 样式。原生图表只用 `chart`、`categories`、`series` 和 `highlight` |
 
 大字有固定的位置，写长了会在 PPT 里压住下一行。按显示宽度计算（一个汉字算 2）：图表页 `takeaway.value` 最多 5，大数字页 `value` 最多 9，封面标题最多 2 行、每行约 9 个汉字。数字放大字里，单位写进 `label`，比如 `"value": "+14"`、`"label": "检出率提升的百分点"`。
 
 `mq.py` 构建前会检查整份 spec：页面类型或字段写错、缺必填字段、表格某行的格数和列数不一致、图表的数值个数和类别数不一致，都会直接报错，并指出是第几页。
+
+每张图表都按 [ui.shadcn.com/charts](https://ui.shadcn.com/charts) 的官方图表块绘制：外面是 shadcn 的 Card，顶部是 `card` 的标题和说明，底部是 `source`。
 
 三种格式里图表的来源：HTML 里是可交互的 shadcn 图表，PDF 里是矢量图，PPT 里是同一张图表的 3 倍清晰度图片。
 

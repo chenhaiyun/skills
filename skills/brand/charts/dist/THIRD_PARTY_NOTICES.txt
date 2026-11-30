@@ -45,7 +45,7 @@ Third-party software bundled in mq-charts.js and mq-charts.css
 - tiny-invariant 1.3.3 (MIT)
 - use-sync-external-store 1.7.0 (MIT)
 - victory-vendor 37.4.1 (MIT AND ISC AND BSD-3-Clause)
-- shadcn/ui chart component (MIT)
+- shadcn/ui chart and card components (MIT)
 
 ========================================================================
 @reduxjs/toolkit 2.15.0 (MIT)
@@ -1255,7 +1255,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-shadcn/ui chart component (src/components/ui/chart.tsx), MIT
+shadcn/ui chart and card components (src/components/ui/chart.tsx, card.tsx), MIT
 
 MIT License
 

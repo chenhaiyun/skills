@@ -115,6 +115,8 @@ def read_deck(spec: dict) -> Copy:
                 c.eyebrows.append(sd["note"]["kicker"])
         if sd.get("takeaway"):
             c.text += [str(sd["takeaway"].get(k, "")) for k in ("value", "label", "text")]
+        if isinstance(sd.get("card"), dict):
+            c.text += [str(v) for v in sd["card"].values()]
         if sd.get("source"):
             c.text.append("来源：" + sd["source"])
         if sd.get("type") == "closing":
