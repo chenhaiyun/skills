@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time (idempotent) setup for the mingfeiq-brand skill: a Python venv with the toolkit's
+# One-time (idempotent) setup for the brand skill: a Python venv with the toolkit's
 # dependencies, plus a check for Chromium. Prints the Python to use on its last line.
 #   bash <this skill's folder>/setup.sh
 set -euo pipefail

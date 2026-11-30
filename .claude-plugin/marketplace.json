@@ -9,7 +9,7 @@
       "description": "The MingfeiQ brand visual system and a toolkit that turns one JSON or Markdown source into on-brand PPTX, HTML and PDF with shadcn charts.",
       "source": "./skills/brand",
       "strict": false,
-      "skills": ["./mingfeiq-brand"],
+      "skills": ["./"],
       "category": "design",
       "keywords": ["brand", "pptx", "pdf", "html", "slides", "report", "shadcn", "charts"],
       "license": "MIT",

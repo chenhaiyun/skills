@@ -1,5 +1,5 @@
 ---
-name: mingfeiq-brand
+name: brand
 description: MingfeiQ's brand visual system (墨绿·松烟 palette, Space Grotesk / Inter / 思源黑体, the MingfeiQ logo) plus the toolkit that turns one source into an on-brand PPT, HTML and PDF with shadcn charts. Use this whenever the user wants any document, deck, slides, proposal, 提案, 汇报, 演示稿, PPT, 报告, 周报, 白皮书, PDF, one-pager or HTML page that goes out under the MingfeiQ name, or asks for brand colours, logo files, fonts, chart styling or the brand guidelines, even if they don't say "brand" or "MingfeiQ", because the user's documents are always meant to share this look.
 ---
 
@@ -79,4 +79,4 @@ The default is 墨绿·松烟. Use a variant only when the user asks for one: pu
 
 ## Changing the brand itself
 
-An installed copy of this skill is read-only; don't patch it. The source is `skills/brand/mingfeiq-brand/` in the user's skills repo (github.com/tyyzqmf/skills). In a checkout of that repo, edit `tokens/tokens.json`, the templates or the scripts, run `scripts/build_all.sh` (which also regenerates this SKILL.md from `templates/skill/SKILL.src.md`), and commit. Installs then update from the repo. If no checkout is at hand, tell the user instead of editing the installed copy.
+An installed copy of this skill is read-only; don't patch it. The source is `skills/brand/` in the user's skills repo (github.com/tyyzqmf/skills). In a checkout of that repo, edit `tokens/tokens.json`, the templates or the scripts, run `scripts/build_all.sh` (which also regenerates this SKILL.md from `templates/skill/SKILL.src.md`), and commit. Installs then update from the repo. If no checkout is at hand, tell the user instead of editing the installed copy.

@@ -3,9 +3,9 @@ __pycache__/
 *.pyc
 
 # generated example outputs of the colour variants (rebuild: PY=... MQ_THEME=<name> scripts/build_all.sh in the skill)
-skills/brand/mingfeiq-brand/variants/*/MingfeiQ-example-*
+skills/brand/variants/*/MingfeiQ-example-*
 # Hallmark's working files: screenshots, before/after records, rotation log
 .hallmark/
 **/.hallmark/
 # preview screenshots from review rounds
-skills/brand/mingfeiq-brand/examples/preview-*.png
+skills/brand/examples/preview-*.png

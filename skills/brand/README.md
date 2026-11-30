@@ -57,7 +57,7 @@ $PY scripts/mq.py report report.md -o out/report --cover dark
 ## 目录
 
 ```
-mingfeiq-brand/
+brand/
 ├── SKILL.md                ← 生成：skill 说明（源文件 templates/skill/SKILL.src.md）
 ├── setup.sh                ← 准备 Python 环境、检查 Chromium
 ├── references/             ← 生成：给 agent 读的品牌规范

@@ -23,7 +23,7 @@ def frontmatter(skill_md: Path) -> dict[str, str]:
     return dict(re.findall(r"^(\w[\w-]*):\s*(.+)$", m.group(1), re.M))
 
 
-skills = sorted(p.parent for p in (ROOT / "skills").glob("*/*/SKILL.md"))
+skills = sorted(p.parent for p in (ROOT / "skills").glob("*/SKILL.md"))
 for s in skills:
     fm = frontmatter(s / "SKILL.md")
     rel = s.relative_to(ROOT)

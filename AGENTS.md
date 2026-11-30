@@ -4,14 +4,14 @@ This repo is MingfeiQ's collection of agent skills, published as Claude Code plu
 
 ## Layout
 
-- `skills/<plugin>/<skill>/` is one skill: a `SKILL.md` and everything it uses, ready to install as committed. Plugins install the folder as it is, so it can't depend on a build step at install time.
-- Each folder directly under `skills/` is one plugin, listed in `.claude-plugin/marketplace.json` with `"source": "./skills/<plugin>"` and its skills in `"skills"`.
-- A skill's own developer notes live in its folder (for example `skills/brand/mingfeiq-brand/AGENTS.md`). Read them before changing that skill.
+- `skills/<skill>/` is one skill: a `SKILL.md` and everything it uses, ready to install as committed. Plugins install the folder as it is, so it can't depend on a build step at install time.
+- Each skill is also one plugin of the same name, listed in `.claude-plugin/marketplace.json` with `"source": "./skills/<skill>"` and `"skills": ["./"]`. In Claude Code it shows up as `<skill>:<skill>`.
+- A skill's own developer notes live in its folder (for example `skills/brand/AGENTS.md`). Read them before changing that skill.
 
 ## Adding a skill
 
-1. Create `skills/<plugin>/<name>/SKILL.md`. Its frontmatter `name` must equal the folder name, and its `description` says what it does and when to use it, in 1024 characters at most. Use skill-creator to draft and test it.
-2. List it in the plugin's `"skills"` in `.claude-plugin/marketplace.json`. For a new plugin, add an entry with `"strict": false`.
+1. Create `skills/<name>/SKILL.md`. Its frontmatter `name` must equal the folder name, and its `description` says what it does and when to use it, in 1024 characters at most. Use skill-creator to draft and test it.
+2. Add a plugin entry for it to `.claude-plugin/marketplace.json`: `"name": "<name>"`, `"source": "./skills/<name>"`, `"skills": ["./"]`, `"strict": false`.
 3. Add the skill to the table in `README.md`.
 4. Put tests in `<skill>/tests/` when the skill has scripts; `scripts/check.py` runs them.
 
