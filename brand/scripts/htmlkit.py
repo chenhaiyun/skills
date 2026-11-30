@@ -221,7 +221,7 @@ class ChartRenderer:
 
         self._cm = sync_playwright()
         pw = self._cm.__enter__()
-        self._browser = pw.chromium.launch(executable_path=chromium(), args=["--no-sandbox"])
+        self._browser = pw.chromium.launch(executable_path=chromium())
         self._page = self._browser.new_page(device_scale_factor=self.scale)
         self._tmp = Path(tempfile.mkdtemp(prefix="mq-charts-"))
         style = (f"<style>html,body{{margin:0;background:transparent}}"

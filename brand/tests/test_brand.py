@@ -155,6 +155,30 @@ class Fit(unittest.TestCase):
         self.assertEqual(copy_lint.read_html(html).eyebrows, [])
 
 
+class Security(unittest.TestCase):
+    """A shared HTML report must never carry a private file from the machine that built it."""
+
+    def test_only_images_inside_the_report_folder_embed(self):
+        import report
+
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td) / "doc"
+            base.mkdir()
+            (base / "ok.png").write_bytes(b"png")
+            (Path(td) / "secret.txt").write_text("x")
+            self.assertTrue(report._local_image("ok.png", base).startswith("file://"))
+            for ref in ("../secret.txt", f"{td}/secret.txt", f"file://{td}/secret.txt", "notes.txt", "../ok.png"):
+                with self.assertRaises(SystemExit, msg=ref):
+                    report._local_image(ref, base)
+
+    def test_markdown_cannot_point_an_image_at_a_private_file(self):
+        import report
+
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(SystemExit):
+                report.body_html("![x](/etc/hostname)", Path(td))
+
+
 class Themes(unittest.TestCase):
     def test_unknown_theme_key_stops(self):
         with self.assertRaises(SystemExit):

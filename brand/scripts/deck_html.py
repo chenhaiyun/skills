@@ -97,8 +97,10 @@ def s_cards(c: Ctx, d, i):
     for n, cd in enumerate(d["cards"]):
         col, var = pal[n % len(pal)]
         lc = f"var({var})" if contrast(col, C["light"]["surface"]) >= 4.5 else "var(--mq-muted)"
-        cards += (f'<div class="card" style="--c:var({var});--lc:{lc}"><div class="k card-label">{html.escape(cd.get("label", f"{n + 1:02d}"))}</div>'
-                  f'<h3 class="heading">{hl(cd["title"])}</h3><p class="small">{hl(cd.get("text", ""))}</p></div>')
+        # the label sits under the title as its meta line, never above it as an eyebrow
+        cards += (f'<div class="card" style="--c:var({var});--lc:{lc}"><h3 class="heading">{hl(cd["title"])}</h3>'
+                  f'<p class="card-meta">{html.escape(str(cd.get("label", f"{n + 1:02d}")))}</p>'
+                  f'<p class="small">{hl(cd.get("text", ""))}</p></div>')
     return slide("t-cards", c.chrome(i, False) + c.head(d) + f'<div class="abs content">{cards}</div>')
 
 
@@ -207,7 +209,7 @@ def build(spec: dict, out_base: Path, formats: set[str]) -> list[Path]:
         with tempfile.TemporaryDirectory() as td, sync_playwright() as pw:
             src = Path(td) / "deck.html"
             src.write_text(doc, encoding="utf-8")
-            browser = pw.chromium.launch(executable_path=chromium(), args=["--no-sandbox"])
+            browser = pw.chromium.launch(executable_path=chromium())
             pg = browser.new_page(viewport={"width": 1280, "height": 720})
             pg.emulate_media(media="print")
             pg.goto(src.as_uri())

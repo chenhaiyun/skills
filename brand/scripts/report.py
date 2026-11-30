@@ -13,6 +13,9 @@ Markdown extras:
   ```
   <div class="stats">...</div>           stat row (see templates/report/example-report.md)
 
+Build only sources you trust: HTML inside the Markdown (needed for blocks such as .stats) is
+copied into the output as written, scripts included. Images must be files in the report's folder.
+
 Token placeholders anywhere in the file, filled from tokens.json at build time:
   {{color.brand.primary}}                the value (hex in lower case)
   {{contrast:color.light.fg|#FFFFFF}}    the contrast ratio, one decimal
@@ -62,12 +65,33 @@ def chart_blocks(src: str) -> tuple[str, int]:
     return re.sub(r"```chart\n(.*?)```", repl, src, flags=re.S), count
 
 
+IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
+
+
+def _local_image(ref: str, base: Path) -> str:
+    """A src the report may embed: an image file inside the Markdown file's folder, as a file:// URI.
+
+    The HTML output inlines every local file it references, so anything else (an absolute path,
+    ../ out of the folder, a file:// URL, a non-image) could carry a private file into a document
+    that gets shared. Those stop the build instead.
+    """
+    from urllib.parse import unquote, urlparse
+
+    path = Path(unquote(urlparse(ref).path)) if ref.startswith("file:") else base / ref
+    f = path.resolve()
+    if f.suffix.lower() not in IMAGE_TYPES:
+        raise SystemExit(f"image {ref!r}: only {', '.join(sorted(IMAGE_TYPES))} files can be embedded")
+    if not f.is_relative_to(base.resolve()):
+        raise SystemExit(f"image {ref!r} is outside {base.resolve()}; copy it into the report's folder")
+    return f.as_uri()
+
+
 def body_html(md_src: str, base: Path) -> tuple[str, bool]:
     src, n_charts = chart_blocks(md_src)
     md = markdown.Markdown(extensions=["tables", "fenced_code", "attr_list", "md_in_html", "sane_lists"])
     out = md.convert(src)
-    # every local image becomes a file:// URI, so page() can check it and the HTML can embed it
-    out = re.sub(r'src="(?![a-z]+:)([^"]+)"', lambda m: f'src="{(base / m.group(1)).resolve().as_uri()}"', out)
+    # local images become checked file:// URIs, so page() can verify them and the HTML can embed them
+    out = re.sub(r'src="(?!(?:https?|data):)([^"]+)"', lambda m: f'src="{_local_image(m.group(1), base)}"', out)
     return out, n_charts > 0
 
 
@@ -136,7 +160,7 @@ def _pdf(meta: dict, body: str, charts: bool, cover: str, out: Path) -> Path:
     title = meta.get("title", "")
     with tempfile.TemporaryDirectory() as td, sync_playwright() as pw:
         tdp = Path(td)
-        browser = pw.chromium.launch(executable_path=chromium(), args=["--no-sandbox"])
+        browser = pw.chromium.launch(executable_path=chromium())
         # lay out at the printed column width (A4 210mm - 2 x 22mm margins = 166mm = 627px) so charts
         # measure the same width they will print at; print media applies the mm-based sizes
         pg = browser.new_page(viewport={"width": 627, "height": 1000})

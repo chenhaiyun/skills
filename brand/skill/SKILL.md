@@ -32,7 +32,7 @@ The values above were filled in from `<skill>/brand/tokens/tokens.json` when the
    - A report, memo or guide: Markdown. The syntax is in the docstring of `<skill>/brand/scripts/report.py`, and `<skill>/brand/templates/report/example-report.md` is a worked example.
    - Only when the user asks for slides or a PPT as well as the report, write a deck spec too. A report does not turn into a deck by itself.
 
-   Write the source in the user's working folder, not inside the skill.
+   Write the source in the user's working folder, not inside the skill. A report can only embed images that sit in its own folder (copy them there), and HTML written in the Markdown goes into the output as-is, so build only sources the user wrote or trusts.
 
 3. **Build every format of that source.** A deck gives PPTX, HTML and PDF; a report gives HTML and PDF. The user decided that reports don't get a PPT unless they ask for one, so don't add a deck "to be safe":
    ```bash

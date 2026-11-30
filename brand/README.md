@@ -40,6 +40,8 @@ python3 -m venv .venv && .venv/bin/pip install -r brand/requirements.txt
 .venv/bin/python brand/scripts/mq.py report report.md -o out/report --cover dark
 ```
 
+只构建你信任的源文件：Markdown 里写的 HTML（包括 `<script>`）会原样进入输出；图片只能引用报告所在文件夹里的图片文件，否则构建会停止。
+
 用 `--formats pptx,html,pdf` 可以只生成其中几种格式。构建前会自动运行文案检查 `scripts/copy_lint.py`，发现套话、占位符残留、"示例数据"标注之类的问题（FAIL）就停止构建，规则见品牌规范的"文案"一节。三种格式的特点：
 
 | 格式 | 特点 |

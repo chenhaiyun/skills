@@ -177,7 +177,7 @@ def export_pngs() -> None:
     ]
     PNG.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=chromium(), args=["--no-sandbox"])
+        browser = pw.chromium.launch(executable_path=chromium())
         page = browser.new_page()
         for svg, png, h in jobs:
             src = (LOGO / svg).read_text(encoding="utf-8")
