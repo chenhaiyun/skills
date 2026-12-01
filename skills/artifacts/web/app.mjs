@@ -188,6 +188,9 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
         return send(res, 302, '', { Location: await store.presign(k, v, type, PRESIGN_SECONDS) });
       }
       const obj = await store.get(k, v);
+      // The browser may have gone while S3 answered (a list page drops cover frames as they scroll away).
+      // pipeline() would then throw without touching the body, and an open body keeps its pooled S3 socket.
+      if (res.destroyed) return obj.body.destroy?.();
       res.writeHead(200, {
         'Content-Type': type,
         'Content-Length': obj.size,
@@ -199,7 +202,11 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
         obj.body.destroy?.();
         return res.end();
       }
-      await pipeline(obj.body, res);
+      await pipeline(obj.body, res).catch((err) => {
+        // A browser leaving mid-copy is not a failure, and pipeline() has closed the body; an S3 error still throws.
+        if (err.code === 'ERR_STREAM_PREMATURE_CLOSE' && res.destroyed) return;
+        throw err;
+      });
     } catch (err) {
       if (err instanceof NotFound && !res.headersSent) return send(res, 404, 'Not Found');
       throw err;

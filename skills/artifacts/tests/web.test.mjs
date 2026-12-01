@@ -231,6 +231,42 @@ describe('app', () => {
 
   const get = (path, headers = {}) => fetch(base + path, { redirect: 'manual', headers: { cookie, ...headers } });
 
+  // A list page drops cover frames as they scroll away, so browsers cancel /files requests all the time.
+  // An S3 body left open keeps its pooled socket, and after 50 of them every S3 call waits forever.
+  test('a client that goes away releases the S3 body, before or during the copy', async () => {
+    const bodies = [];
+    const slow = {
+      ...store,
+      head: async () => ({ size: 10 }),
+      get: async (key) => {
+        const body = new Readable({ read() {} });
+        bodies.push(body);
+        if (key.endsWith('during.html')) body.push('<p>');
+        else await new Promise((r) => setTimeout(r, 100));
+        return { body, size: 10 };
+      },
+    };
+    const { base: b, cookie: c } = await start({ store: slow });
+    const logged = [];
+    const { error } = console;
+    console.error = (...args) => logged.push(args.join(' '));
+    try {
+      for (const name of ['before.html', 'during.html']) {
+        const ac = new AbortController();
+        const r = fetch(`${b}/files/files/devbox/tmp/${name}`, { headers: { cookie: c }, signal: ac.signal });
+        if (name === 'during.html') await r;
+        else await new Promise((res) => setTimeout(res, 30));
+        ac.abort();
+        await r.catch(() => {});
+      }
+      await new Promise((res) => setTimeout(res, 250));
+    } finally {
+      console.error = error;
+    }
+    assert.deepEqual(bodies.map((x) => x.destroyed), [true, true]);
+    assert.deepEqual(logged, [], 'a browser leaving is not logged as a failure');
+  });
+
   test('unauthenticated: pages redirect to /login, api answers 401', async () => {
     const page = await fetch(base + '/view/files/devbox/tmp/a.md?v=v1', { redirect: 'manual' });
     assert.equal(page.status, 302);
