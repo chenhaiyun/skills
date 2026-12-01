@@ -6,6 +6,7 @@
 /* Hallmark · dismissed 41 · blockquote and .bg-dark set color; blockquote sits on the light --mq-tint, the L 23% value is the [data-theme="dark"] tint */
 /* Hallmark · reworded "中性色：浅色模式 / 深色模式" to "浅色和深色中性色" · copy_lint colon-reveal names colon headings */
 /* Hallmark · dismissed F18 · data-slot="card-header" and data-slot="card-title" are the shadcn Card around each chart: shadcn marks its component parts with data-slot, and these hold the chart title text, not an image */
+/* Hallmark · waive 80 · section.cover svg.art draws only the MingfeiQ logo mark on grid paper and flat brand panels, generated from the title by scripts/motif.py · the brand owner chose the logo mark as the cover graphic of every MingfeiQ report, and a logo is what this SVG draws */
 /* MingfeiQ report stylesheet (A4 PDF + web). Colours and fonts come from tokens.css. */
 /* Generated from tokens.json by build_assets.py. Do not edit by hand. */
 
@@ -107,8 +108,7 @@ body {
   background: var(--mq-surface); color: var(--mq-fg);
 }
 .cover .logo { height: 9mm; align-self: flex-start; }
-.cover .band { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: var(--mq-primary-500); color: var(--mq-on-primary); }
-.cover .mark-big { position: absolute; right: 22mm; bottom: 22mm; width: 42mm; opacity: 1; }
+.cover .art { position: absolute; left: 0; bottom: 0; width: 100%; height: 34%; display: block; }  /* scripts/motif.py, seeded by the title */
 .cover .titles { margin-top: 52mm; max-width: 140mm; }
 .cover .kicker { color: var(--mq-primary-text); }
 .cover h1 {
@@ -117,8 +117,8 @@ body {
 }
 .cover h1 .hl { color: var(--mq-primary); }
 .cover .subtitle { margin-top: 6mm; font-size: 13pt; line-height: 1.5; color: var(--mq-muted); text-align: left; }
-.cover .meta { position: absolute; left: 22mm; bottom: 22mm; color: var(--mq-on-primary); font-size: 9pt; line-height: 1.9; }
-.cover .meta b { font-weight: 400; opacity: .7; display: inline-block; min-width: 14mm; }
+.cover .meta { position: absolute; left: 22mm; bottom: calc(34% + 10mm); color: var(--mq-fg); font-size: 9pt; line-height: 1.9; text-align: left; }
+.cover .meta b { font-weight: 400; color: var(--mq-muted); display: inline-block; min-width: 14mm; }
 
 .cover.dark { background: var(--mq-bg); color: var(--mq-fg); }  /* data-theme="dark" swaps the --mq-* vars */
 .web-header, .web-footer { display: none; }
@@ -134,7 +134,7 @@ main h1 {
 main > h1:first-child { break-before: auto; }
 main h1::before {
   content: counter(h1, decimal-leading-zero) "\3000";  /* the section number sits inline, at the head's own size */
-  color: var(--mq-muted); font-variant-numeric: tabular-nums;
+  font-family: var(--mq-font-mono); font-weight: 500; color: var(--mq-muted);
 }
 main h2 { font-size: 14pt; line-height: 1.4; margin: 8mm 0 3mm; }
 main h3 { font-size: 11.5pt; margin: 6mm 0 2mm; }
@@ -168,7 +168,8 @@ table { width: 100%; border-collapse: collapse; margin: 4mm 0 5mm; font-size: 9.
 th { background: var(--mq-primary-50); color: var(--mq-primary-text); font-weight: 600; font-size: 8.5pt; padding: 2.2mm 3mm; }
 td { padding: 2.2mm 3mm; border-bottom: 0.5pt solid var(--mq-border); }
 tbody tr:nth-child(even) td { background: var(--mq-bg); }
-td[align="right"], th[align="right"] { font-variant-numeric: tabular-nums; }
+/* numbers are set in mono: a right-aligned Markdown column (---:) is a column of numbers */
+td[style*="text-align: right"] { font-family: var(--mq-font-mono); font-size: .92em; font-variant-numeric: tabular-nums; }
 td:first-child, th:first-child { white-space: nowrap; }
 
 code { font-family: var(--mq-font-mono); font-size: .88em; background: var(--mq-bg); padding: .1em .35em; border-radius: var(--mq-radius-sm); }
@@ -179,6 +180,17 @@ hr { border: 0; height: 0.5pt; background: var(--mq-border); margin: 7mm 0; }
 img { max-width: 100%; }
 figure { margin: 5mm 0; break-inside: avoid; }
 figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; text-align: left; }
+
+/* figures: a stand-alone image gets the chart's card frame, its number and its caption (report.py) */
+.mq-figure {
+  background: var(--mq-surface); border: 0.5pt solid var(--mq-border); border-radius: var(--mq-radius-lg);
+  overflow: hidden; margin: 5mm 0 4mm;
+}
+.mq-figure-img { padding: 4mm; }
+.mq-figure-img img { display: block; margin: 0 auto; max-height: 110mm; border-radius: var(--mq-radius-md); }
+.mq-figure figcaption { margin: 0; padding: 2.5mm 4mm; border-top: 0.5pt solid var(--mq-border); line-height: 1.5; }
+.fig-no, .cover .meta .num { font-family: var(--mq-font-mono); font-weight: 500; color: var(--mq-fg); }
+.fig-no { margin-right: .8em; }
 
 /* stat row: <div class="stats"><div><b>38%</b><span>label</span></div>...</div> */
 .stats { display: flex; gap: 5mm; margin: 5mm 0 6mm; break-inside: avoid; }
@@ -225,23 +237,39 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
   }
   .mq-web .web-header img { height: 22px; }
   .mq-web .cover {
-    width: auto; height: auto; min-height: 520px; max-width: 880px; margin: 32px auto 0; padding: 48px 56px 200px;
-    border-radius: var(--mq-radius-lg) var(--mq-radius-lg) 0 0;
+    width: auto; height: auto; min-height: 560px; max-width: 880px; margin: 32px auto 0; padding: 48px 56px 300px;
+    border-radius: var(--mq-radius-lg); border: 1px solid var(--mq-border);
   }
   .mq-web .cover .logo { display: none; }  /* the sticky header already carries the logo */
   .mq-web .cover .titles { margin-top: 72px; }
   .mq-web .cover h1 { font-size: clamp(32px, 5vw, 48px); }
   .mq-web .cover .subtitle { font-size: 19px; }
-  .mq-web .cover .band { height: 160px; }
-  .mq-web .cover .mark-big { width: 96px; right: 56px; bottom: 32px; }
-  .mq-web .cover .meta { left: 56px; bottom: 32px; }
+  .mq-web .cover .art { height: 200px; }
+  .mq-web .cover .meta { left: 56px; bottom: 232px; }
   .mq-web .cover .meta { font-size: 14px; }
   .mq-web .cover .meta b { min-width: 44px; }
-  .mq-web main {
-    max-width: 880px; margin: 0 auto; padding: 56px 56px 72px; background: var(--mq-surface);
-    border-radius: 0 0 var(--mq-radius-lg) var(--mq-radius-lg);
+  /* a 680px reading column on the page background; charts and figures widen to the cover's 880px */
+  .mq-web main { max-width: 728px; margin: 0 auto; padding: 72px 24px 72px; }
+  @media (min-width: 960px) {
+    .mq-web main .mq-chart-slot, .mq-web main .mq-figure { margin-left: -100px; margin-right: -100px; }
   }
-  .mq-web .web-header + main { margin-top: 32px; border-radius: var(--mq-radius-lg); }
+  .mq-web .mq-figure { margin: 28px 0 24px; }
+  .mq-web .mq-figure-img { padding: 20px; }
+  .mq-web .mq-figure-img img { max-height: 560px; }
+  .mq-web .mq-figure figcaption { padding: 12px 20px; }
+  /* toc: true - numbered contents to the left of the 880px figure column, on screens wide enough for both */
+  .mq-web .web-toc { display: none; }
+  @media (min-width: 1360px) {
+    .mq-web .web-toc {
+      display: flex; flex-direction: column; position: fixed; top: 96px; width: 176px;
+      left: calc(50vw - 440px - 32px - 176px); font-size: 13px; line-height: 1.45;
+    }
+    .mq-web .web-toc a { display: flex; gap: 10px; padding: 9px 0; border: 0; border-top: 1px solid var(--mq-border); color: var(--mq-muted); }
+    .mq-web .web-toc a b { font-family: var(--mq-font-mono); font-weight: 500; }
+    .mq-web .web-toc a:hover, .mq-web .web-toc a[aria-current] { color: var(--mq-primary-text); }
+    .mq-web .web-toc a[aria-current] { font-weight: 600; }
+    .mq-web main h1 { scroll-margin-top: 80px; }
+  }
   .mq-web main h1 { font-size: 30px; margin: 72px 0 24px; padding-top: 32px; border-top: 1px solid var(--mq-border); }
   .mq-web main > h1:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
   .mq-web main h2 { font-size: 21px; margin: 40px 0 12px; }
@@ -263,7 +291,7 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
   .mq-web ul > li::before { width: 6px; height: 6px; left: -18px; }
   .mq-web ul, .mq-web ol { padding-left: 22px; }
   .mq-web .web-footer {
-    display: flex; justify-content: space-between; max-width: 880px; margin: 0 auto; padding: 24px 8px 48px;
+    display: flex; justify-content: space-between; max-width: 728px; margin: 0 auto; padding: 24px 8px 48px;
     font-size: 13px; color: var(--mq-muted);
   }
   .mq-web .swatches b { font-size: 14px; padding: 8px 10px 0; }
@@ -280,13 +308,13 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
     .mq-web .swatches, .mq-web .dont { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
     .mq-web .logo-panel { grid-template-columns: minmax(0, 1fr); }
     .mq-web table { display: block; overflow-x: auto; }
-    .mq-web .cover, .mq-web main { padding-left: 24px; padding-right: 24px; }
+    .mq-web .cover { padding-left: 24px; padding-right: 24px; }
     .mq-web .cover .meta { left: 24px; }
     .mq-web .stats { flex-direction: column; }
   }
 }
 .caption, figcaption { break-before: avoid; }
-</style></head><body class="mq-web"><header class="web-header"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAuMCAtNzc3LjAgNTQ5OS43IDk3Ny4wIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwIC03NzcuMDApIHNjYWxlKDcuNjI1MDApIj48cGF0aCBkPSJNMCAwSDEwMFY2Mkw2MiAxMDBIMFoiIGZpbGw9IiMxRjREM0YiLz48cGF0aCBkPSJNMTEyIDc0VjExMkg3NFoiIGZpbGw9IiMxRjREM0YiLz48L2c+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTIxMi42OCAwKSI+PHBhdGggZD0iTTY2LjAgMFYtNzAwSDMxMS4wTDQzMi4wIC05MEg0NTAuMEw1NzEuMCAtNzAwSDgxNi4wVjBINjg4LjBWLTYwM0g2NzAuMEw1NTAuMCAwSDMzMi4wTDIxMi4wIC02MDNIMTk0LjBWMFoiIGZpbGw9IiMxODIwMUQiLz48cGF0aCBkPSJNOTQyLjAgMFYtNDk2SDEwNjguMFYwWk0xMDA1LjAgLTU1NFE5NzEuMCAtNTU0IDk0Ny41IC01NzYuMFE5MjQuMCAtNTk4IDkyNC4wIC02MzRROTI0LjAgLTY3MCA5NDcuNSAtNjkyLjBROTcxLjAgLTcxNCAxMDA1LjAgLTcxNFExMDQwLjAgLTcxNCAxMDYzLjAgLTY5Mi4wUTEwODYuMCAtNjcwIDEwODYuMCAtNjM0UTEwODYuMCAtNTk4IDEwNjMuMCAtNTc2LjBRMTA0MC4wIC01NTQgMTAwNS4wIC01NTRaIiBmaWxsPSIjMTgyMDFEIi8+PHBhdGggZD0iTTExOTguMCAwVi00OTZIMTMyMi4wVi00MzFIMTM0MC4wUTEzNTIuMCAtNDU3IDEzODUuMCAtNDgwLjVRMTQxOC4wIC01MDQgMTQ4NS4wIC01MDRRMTU0My4wIC01MDQgMTU4Ni41IC00NzcuNVExNjMwLjAgLTQ1MSAxNjU0LjAgLTQwNC41UTE2NzguMCAtMzU4IDE2NzguMCAtMjk2VjBIMTU1Mi4wVi0yODZRMTU1Mi4wIC0zNDIgMTUyNC41IC0zNzAuMFExNDk3LjAgLTM5OCAxNDQ2LjAgLTM5OFExMzg4LjAgLTM5OCAxMzU2LjAgLTM1OS41UTEzMjQuMCAtMzIxIDEzMjQuMCAtMjUyVjBaIiBmaWxsPSIjMTgyMDFEIi8+PHBhdGggZD0iTTE3ODAuMCAtMjQ2Vi0yNjJRMTc4MC4wIC0zNDAgMTgxMS4wIC0zOTUuNVExODQyLjAgLTQ1MSAxODkzLjUgLTQ4MC41UTE5NDUuMCAtNTEwIDIwMDYuMCAtNTEwUTIwNzQuMCAtNTEwIDIxMDkuMCAtNDg2LjBRMjE0NC4wIC00NjIgMjE2MC4wIC00MzZIMjE3OC4wVi00OTZIMjMwMi4wVjg4UTIzMDIuMCAxMzkgMjI3Mi4wIDE2OS41UTIyNDIuMCAyMDAgMjE5Mi4wIDIwMEgxODYwLjBWOTBIMjE0OC4wUTIxNzYuMCA5MCAyMTc2LjAgNjBWLTY5SDIxNTguMFEyMTQ4LjAgLTUzIDIxMzAuMCAtMzYuNVEyMTEyLjAgLTIwIDIwODIuMCAtOS4wUTIwNTIuMCAyIDIwMDYuMCAyUTE5NDUuMCAyIDE4OTMuNSAtMjcuNVExODQyLjAgLTU3IDE4MTEuMCAtMTEyLjVRMTc4MC4wIC0xNjggMTc4MC4wIC0yNDZaTTIwNDIuMCAtMTA4UTIxMDAuMCAtMTA4IDIxMzkuMCAtMTQ1LjBRMjE3OC4wIC0xODIgMjE3OC4wIC0yNDlWLTI1OVEyMTc4LjAgLTMyNyAyMTM5LjUgLTM2My41UTIxMDEuMCAtNDAwIDIwNDIuMCAtNDAwUTE5ODQuMCAtNDAwIDE5NDUuMCAtMzYzLjVRMTkwNi4wIC0zMjcgMTkwNi4wIC0yNTlWLTI0OVExOTA2LjAgLTE4MiAxOTQ1LjAgLTE0NS4wUTE5ODQuMCAtMTA4IDIwNDIuMCAtMTA4WiIgZmlsbD0iIzE4MjAxRCIvPjxwYXRoIGQ9Ik0yNTE0LjAgMFYtMzkySDIzODguMFYtNDk2SDI1MTQuMFYtNTg4UTI1MTQuMCAtNjM5IDI1NDQuNSAtNjY5LjVRMjU3NS4wIC03MDAgMjYyNC4wIC03MDBIMjc1NC4wVi01OTZIMjY2OC4wUTI2NDAuMCAtNTk2IDI2NDAuMCAtNTY2Vi00OTZIMjc3MC4wVi0zOTJIMjY0MC4wVjBaIiBmaWxsPSIjMTgyMDFEIi8+PHBhdGggZD0iTTMwODQuMCAxNFEzMDEwLjAgMTQgMjk1My41IC0xNy41UTI4OTcuMCAtNDkgMjg2NS41IC0xMDYuNVEyODM0LjAgLTE2NCAyODM0LjAgLTI0MlYtMjU0UTI4MzQuMCAtMzMyIDI4NjUuMCAtMzg5LjVRMjg5Ni4wIC00NDcgMjk1Mi4wIC00NzguNVEzMDA4LjAgLTUxMCAzMDgyLjAgLTUxMFEzMTU1LjAgLTUxMCAzMjA5LjAgLTQ3Ny41UTMyNjMuMCAtNDQ1IDMyOTMuMCAtMzg3LjVRMzMyMy4wIC0zMzAgMzMyMy4wIC0yNTRWLTIxMUgyOTYyLjBRMjk2NC4wIC0xNjAgMzAwMC4wIC0xMjguMFEzMDM2LjAgLTk2IDMwODguMCAtOTZRMzE0MS4wIC05NiAzMTY2LjAgLTExOS4wUTMxOTEuMCAtMTQyIDMyMDQuMCAtMTcwTDMzMDcuMCAtMTE2UTMyOTMuMCAtOTAgMzI2Ni41IC01OS41UTMyNDAuMCAtMjkgMzE5Ni4wIC03LjVRMzE1Mi4wIDE0IDMwODQuMCAxNFpNMjk2My4wIC0zMDVIMzE5NS4wUTMxOTEuMCAtMzQ4IDMxNjAuNSAtMzc0LjBRMzEzMC4wIC00MDAgMzA4MS4wIC00MDBRMzAzMC4wIC00MDAgMzAwMC4wIC0zNzQuMFEyOTcwLjAgLTM0OCAyOTYzLjAgLTMwNVoiIGZpbGw9IiMxODIwMUQiLz48cGF0aCBkPSJNMzQyNS4wIDBWLTQ5NkgzNTUxLjBWMFpNMzQ4OC4wIC01NTRRMzQ1NC4wIC01NTQgMzQzMC41IC01NzYuMFEzNDA3LjAgLTU5OCAzNDA3LjAgLTYzNFEzNDA3LjAgLTY3MCAzNDMwLjUgLTY5Mi4wUTM0NTQuMCAtNzE0IDM0ODguMCAtNzE0UTM1MjMuMCAtNzE0IDM1NDYuMCAtNjkyLjBRMzU2OS4wIC02NzAgMzU2OS4wIC02MzRRMzU2OS4wIC01OTggMzU0Ni4wIC01NzYuMFEzNTIzLjAgLTU1NCAzNDg4LjAgLTU1NFoiIGZpbGw9IiMxODIwMUQiLz48cGF0aCBkPSJNMzk0OS4wIDE0UTM4MTcuMCAxNCAzNzM5LjAgLTU4LjVRMzY2MS4wIC0xMzEgMzY2MS4wIC0yNjZWLTQzNFEzNjYxLjAgLTU2OSAzNzM5LjAgLTY0MS41UTM4MTcuMCAtNzE0IDM5NDkuMCAtNzE0UTQwODEuMCAtNzE0IDQxNTkuMCAtNjQxLjVRNDIzNy4wIC01NjkgNDIzNy4wIC00MzRWLTI2NlE0MjM3LjAgLTEzMSA0MTU5LjAgLTU4LjVRNDA4MS4wIDE0IDM5NDkuMCAxNFpNMzk0OS4wIC0xMDRRNDAyMy4wIC0xMDQgNDA2NC4wIC0xNDcuMFE0MTA1LjAgLTE5MCA0MTA1LjAgLTI2MlYtNDM4UTQxMDUuMCAtNTEwIDQwNjQuMCAtNTUzLjBRNDAyMy4wIC01OTYgMzk0OS4wIC01OTZRMzg3Ni4wIC01OTYgMzgzNC41IC01NTMuMFEzNzkzLjAgLTUxMCAzNzkzLjAgLTQzOFYtMjYyUTM3OTMuMCAtMTkwIDM4MzQuNSAtMTQ3LjBRMzg3Ni4wIC0xMDQgMzk0OS4wIC0xMDRaTTM5OTUuMCAxODBRMzk0Ni4wIDE4MCAzOTE1LjUgMTQ5LjVRMzg4NS4wIDExOSAzODg1LjAgNjhWMEg0MDEzLjBWNDhRNDAxMy4wIDc4IDQwNDEuMCA3OEg0MTAwLjBWMTgwWiIgZmlsbD0iIzFGNEQzRiIvPjwvZz48L3N2Zz4K" alt="MingfeiQ"><span>品牌规范 v1.1</span></header><section class="cover light"><img class="logo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAuMCAtNzc3LjAgNTQ5OS43IDk3Ny4wIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwIC03NzcuMDApIHNjYWxlKDcuNjI1MDApIj48cGF0aCBkPSJNMCAwSDEwMFY2Mkw2MiAxMDBIMFoiIGZpbGw9IiMxRjREM0YiLz48cGF0aCBkPSJNMTEyIDc0VjExMkg3NFoiIGZpbGw9IiMxRjREM0YiLz48L2c+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTIxMi42OCAwKSI+PHBhdGggZD0iTTY2LjAgMFYtNzAwSDMxMS4wTDQzMi4wIC05MEg0NTAuMEw1NzEuMCAtNzAwSDgxNi4wVjBINjg4LjBWLTYwM0g2NzAuMEw1NTAuMCAwSDMzMi4wTDIxMi4wIC02MDNIMTk0LjBWMFoiIGZpbGw9IiMxODIwMUQiLz48cGF0aCBkPSJNOTQyLjAgMFYtNDk2SDEwNjguMFYwWk0xMDA1LjAgLTU1NFE5NzEuMCAtNTU0IDk0Ny41IC01NzYuMFE5MjQuMCAtNTk4IDkyNC4wIC02MzRROTI0LjAgLTY3MCA5NDcuNSAtNjkyLjBROTcxLjAgLTcxNCAxMDA1LjAgLTcxNFExMDQwLjAgLTcxNCAxMDYzLjAgLTY5Mi4wUTEwODYuMCAtNjcwIDEwODYuMCAtNjM0UTEwODYuMCAtNTk4IDEwNjMuMCAtNTc2LjBRMTA0MC4wIC01NTQgMTAwNS4wIC01NTRaIiBmaWxsPSIjMTgyMDFEIi8+PHBhdGggZD0iTTExOTguMCAwVi00OTZIMTMyMi4wVi00MzFIMTM0MC4wUTEzNTIuMCAtNDU3IDEzODUuMCAtNDgwLjVRMTQxOC4wIC01MDQgMTQ4NS4wIC01MDRRMTU0My4wIC01MDQgMTU4Ni41IC00NzcuNVExNjMwLjAgLTQ1MSAxNjU0LjAgLTQwNC41UTE2NzguMCAtMzU4IDE2NzguMCAtMjk2VjBIMTU1Mi4wVi0yODZRMTU1Mi4wIC0zNDIgMTUyNC41IC0zNzAuMFExNDk3LjAgLTM5OCAxNDQ2LjAgLTM5OFExMzg4LjAgLTM5OCAxMzU2LjAgLTM1OS41UTEzMjQuMCAtMzIxIDEzMjQuMCAtMjUyVjBaIiBmaWxsPSIjMTgyMDFEIi8+PHBhdGggZD0iTTE3ODAuMCAtMjQ2Vi0yNjJRMTc4MC4wIC0zNDAgMTgxMS4wIC0zOTUuNVExODQyLjAgLTQ1MSAxODkzLjUgLTQ4MC41UTE5NDUuMCAtNTEwIDIwMDYuMCAtNTEwUTIwNzQuMCAtNTEwIDIxMDkuMCAtNDg2LjBRMjE0NC4wIC00NjIgMjE2MC4wIC00MzZIMjE3OC4wVi00OTZIMjMwMi4wVjg4UTIzMDIuMCAxMzkgMjI3Mi4wIDE2OS41UTIyNDIuMCAyMDAgMjE5Mi4wIDIwMEgxODYwLjBWOTBIMjE0OC4wUTIxNzYuMCA5MCAyMTc2LjAgNjBWLTY5SDIxNTguMFEyMTQ4LjAgLTUzIDIxMzAuMCAtMzYuNVEyMTEyLjAgLTIwIDIwODIuMCAtOS4wUTIwNTIuMCAyIDIwMDYuMCAyUTE5NDUuMCAyIDE4OTMuNSAtMjcuNVExODQyLjAgLTU3IDE4MTEuMCAtMTEyLjVRMTc4MC4wIC0xNjggMTc4MC4wIC0yNDZaTTIwNDIuMCAtMTA4UTIxMDAuMCAtMTA4IDIxMzkuMCAtMTQ1LjBRMjE3OC4wIC0xODIgMjE3OC4wIC0yNDlWLTI1OVEyMTc4LjAgLTMyNyAyMTM5LjUgLTM2My41UTIxMDEuMCAtNDAwIDIwNDIuMCAtNDAwUTE5ODQuMCAtNDAwIDE5NDUuMCAtMzYzLjVRMTkwNi4wIC0zMjcgMTkwNi4wIC0yNTlWLTI0OVExOTA2LjAgLTE4MiAxOTQ1LjAgLTE0NS4wUTE5ODQuMCAtMTA4IDIwNDIuMCAtMTA4WiIgZmlsbD0iIzE4MjAxRCIvPjxwYXRoIGQ9Ik0yNTE0LjAgMFYtMzkySDIzODguMFYtNDk2SDI1MTQuMFYtNTg4UTI1MTQuMCAtNjM5IDI1NDQuNSAtNjY5LjVRMjU3NS4wIC03MDAgMjYyNC4wIC03MDBIMjc1NC4wVi01OTZIMjY2OC4wUTI2NDAuMCAtNTk2IDI2NDAuMCAtNTY2Vi00OTZIMjc3MC4wVi0zOTJIMjY0MC4wVjBaIiBmaWxsPSIjMTgyMDFEIi8+PHBhdGggZD0iTTMwODQuMCAxNFEzMDEwLjAgMTQgMjk1My41IC0xNy41UTI4OTcuMCAtNDkgMjg2NS41IC0xMDYuNVEyODM0LjAgLTE2NCAyODM0LjAgLTI0MlYtMjU0UTI4MzQuMCAtMzMyIDI4NjUuMCAtMzg5LjVRMjg5Ni4wIC00NDcgMjk1Mi4wIC00NzguNVEzMDA4LjAgLTUxMCAzMDgyLjAgLTUxMFEzMTU1LjAgLTUxMCAzMjA5LjAgLTQ3Ny41UTMyNjMuMCAtNDQ1IDMyOTMuMCAtMzg3LjVRMzMyMy4wIC0zMzAgMzMyMy4wIC0yNTRWLTIxMUgyOTYyLjBRMjk2NC4wIC0xNjAgMzAwMC4wIC0xMjguMFEzMDM2LjAgLTk2IDMwODguMCAtOTZRMzE0MS4wIC05NiAzMTY2LjAgLTExOS4wUTMxOTEuMCAtMTQyIDMyMDQuMCAtMTcwTDMzMDcuMCAtMTE2UTMyOTMuMCAtOTAgMzI2Ni41IC01OS41UTMyNDAuMCAtMjkgMzE5Ni4wIC03LjVRMzE1Mi4wIDE0IDMwODQuMCAxNFpNMjk2My4wIC0zMDVIMzE5NS4wUTMxOTEuMCAtMzQ4IDMxNjAuNSAtMzc0LjBRMzEzMC4wIC00MDAgMzA4MS4wIC00MDBRMzAzMC4wIC00MDAgMzAwMC4wIC0zNzQuMFEyOTcwLjAgLTM0OCAyOTYzLjAgLTMwNVoiIGZpbGw9IiMxODIwMUQiLz48cGF0aCBkPSJNMzQyNS4wIDBWLTQ5NkgzNTUxLjBWMFpNMzQ4OC4wIC01NTRRMzQ1NC4wIC01NTQgMzQzMC41IC01NzYuMFEzNDA3LjAgLTU5OCAzNDA3LjAgLTYzNFEzNDA3LjAgLTY3MCAzNDMwLjUgLTY5Mi4wUTM0NTQuMCAtNzE0IDM0ODguMCAtNzE0UTM1MjMuMCAtNzE0IDM1NDYuMCAtNjkyLjBRMzU2OS4wIC02NzAgMzU2OS4wIC02MzRRMzU2OS4wIC01OTggMzU0Ni4wIC01NzYuMFEzNTIzLjAgLTU1NCAzNDg4LjAgLTU1NFoiIGZpbGw9IiMxODIwMUQiLz48cGF0aCBkPSJNMzk0OS4wIDE0UTM4MTcuMCAxNCAzNzM5LjAgLTU4LjVRMzY2MS4wIC0xMzEgMzY2MS4wIC0yNjZWLTQzNFEzNjYxLjAgLTU2OSAzNzM5LjAgLTY0MS41UTM4MTcuMCAtNzE0IDM5NDkuMCAtNzE0UTQwODEuMCAtNzE0IDQxNTkuMCAtNjQxLjVRNDIzNy4wIC01NjkgNDIzNy4wIC00MzRWLTI2NlE0MjM3LjAgLTEzMSA0MTU5LjAgLTU4LjVRNDA4MS4wIDE0IDM5NDkuMCAxNFpNMzk0OS4wIC0xMDRRNDAyMy4wIC0xMDQgNDA2NC4wIC0xNDcuMFE0MTA1LjAgLTE5MCA0MTA1LjAgLTI2MlYtNDM4UTQxMDUuMCAtNTEwIDQwNjQuMCAtNTUzLjBRNDAyMy4wIC01OTYgMzk0OS4wIC01OTZRMzg3Ni4wIC01OTYgMzgzNC41IC01NTMuMFEzNzkzLjAgLTUxMCAzNzkzLjAgLTQzOFYtMjYyUTM3OTMuMCAtMTkwIDM4MzQuNSAtMTQ3LjBRMzg3Ni4wIC0xMDQgMzk0OS4wIC0xMDRaTTM5OTUuMCAxODBRMzk0Ni4wIDE4MCAzOTE1LjUgMTQ5LjVRMzg4NS4wIDExOSAzODg1LjAgNjhWMEg0MDEzLjBWNDhRNDAxMy4wIDc4IDQwNDEuMCA3OEg0MTAwLjBWMTgwWiIgZmlsbD0iIzFGNEQzRiIvPjwvZz48L3N2Zz4K" alt="MingfeiQ"><div class="titles"><div class="kicker">品牌规范 v1.1</div><h1>MingfeiQ <span class="hl">品牌</span>规范</h1><div class="subtitle">MingfeiQ 在 PPT、HTML 和 PDF 里使用的颜色、字体、标志、版式和文案规则</div></div><div class="band"></div><img class="mark-big" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMTIgMTEyIj48cGF0aCBkPSJNMCAwSDEwMFY2Mkw2MiAxMDBIMFoiIGZpbGw9IiNGRkZGRkYiLz48cGF0aCBkPSJNMTEyIDc0VjExMkg3NFoiIGZpbGw9IiNGRkZGRkYiLz48L3N2Zz4K" alt=""><div class="meta"><b>作者</b>MingfeiQ<br><b>日期</b>2026.11</div></section><main><h1>品牌核心</h1>
+</style></head><body class="mq-web"><header class="web-header"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAuMCAtNzc3LjAgNTQ5OS43IDk3Ny4wIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwIC03NzcuMDApIHNjYWxlKDcuNjI1MDApIj48cGF0aCBkPSJNMCAwSDEwMFY2Mkw2MiAxMDBIMFoiIGZpbGw9IiMxRjREM0YiLz48cGF0aCBkPSJNMTEyIDc0VjExMkg3NFoiIGZpbGw9IiMxRjREM0YiLz48L2c+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTIxMi42OCAwKSI+PHBhdGggZD0iTTY2LjAgMFYtNzAwSDMxMS4wTDQzMi4wIC05MEg0NTAuMEw1NzEuMCAtNzAwSDgxNi4wVjBINjg4LjBWLTYwM0g2NzAuMEw1NTAuMCAwSDMzMi4wTDIxMi4wIC02MDNIMTk0LjBWMFoiIGZpbGw9IiMxODIwMUQiLz48cGF0aCBkPSJNOTQyLjAgMFYtNDk2SDEwNjguMFYwWk0xMDA1LjAgLTU1NFE5NzEuMCAtNTU0IDk0Ny41IC01NzYuMFE5MjQuMCAtNTk4IDkyNC4wIC02MzRROTI0LjAgLTY3MCA5NDcuNSAtNjkyLjBROTcxLjAgLTcxNCAxMDA1LjAgLTcxNFExMDQwLjAgLTcxNCAxMDYzLjAgLTY5Mi4wUTEwODYuMCAtNjcwIDEwODYuMCAtNjM0UTEwODYuMCAtNTk4IDEwNjMuMCAtNTc2LjBRMTA0MC4wIC01NTQgMTAwNS4wIC01NTRaIiBmaWxsPSIjMTgyMDFEIi8+PHBhdGggZD0iTTExOTguMCAwVi00OTZIMTMyMi4wVi00MzFIMTM0MC4wUTEzNTIuMCAtNDU3IDEzODUuMCAtNDgwLjVRMTQxOC4wIC01MDQgMTQ4NS4wIC01MDRRMTU0My4wIC01MDQgMTU4Ni41IC00NzcuNVExNjMwLjAgLTQ1MSAxNjU0LjAgLTQwNC41UTE2NzguMCAtMzU4IDE2NzguMCAtMjk2VjBIMTU1Mi4wVi0yODZRMTU1Mi4wIC0zNDIgMTUyNC41IC0zNzAuMFExNDk3LjAgLTM5OCAxNDQ2LjAgLTM5OFExMzg4LjAgLTM5OCAxMzU2LjAgLTM1OS41UTEzMjQuMCAtMzIxIDEzMjQuMCAtMjUyVjBaIiBmaWxsPSIjMTgyMDFEIi8+PHBhdGggZD0iTTE3ODAuMCAtMjQ2Vi0yNjJRMTc4MC4wIC0zNDAgMTgxMS4wIC0zOTUuNVExODQyLjAgLTQ1MSAxODkzLjUgLTQ4MC41UTE5NDUuMCAtNTEwIDIwMDYuMCAtNTEwUTIwNzQuMCAtNTEwIDIxMDkuMCAtNDg2LjBRMjE0NC4wIC00NjIgMjE2MC4wIC00MzZIMjE3OC4wVi00OTZIMjMwMi4wVjg4UTIzMDIuMCAxMzkgMjI3Mi4wIDE2OS41UTIyNDIuMCAyMDAgMjE5Mi4wIDIwMEgxODYwLjBWOTBIMjE0OC4wUTIxNzYuMCA5MCAyMTc2LjAgNjBWLTY5SDIxNTguMFEyMTQ4LjAgLTUzIDIxMzAuMCAtMzYuNVEyMTEyLjAgLTIwIDIwODIuMCAtOS4wUTIwNTIuMCAyIDIwMDYuMCAyUTE5NDUuMCAyIDE4OTMuNSAtMjcuNVExODQyLjAgLTU3IDE4MTEuMCAtMTEyLjVRMTc4MC4wIC0xNjggMTc4MC4wIC0yNDZaTTIwNDIuMCAtMTA4UTIxMDAuMCAtMTA4IDIxMzkuMCAtMTQ1LjBRMjE3OC4wIC0xODIgMjE3OC4wIC0yNDlWLTI1OVEyMTc4LjAgLTMyNyAyMTM5LjUgLTM2My41UTIxMDEuMCAtNDAwIDIwNDIuMCAtNDAwUTE5ODQuMCAtNDAwIDE5NDUuMCAtMzYzLjVRMTkwNi4wIC0zMjcgMTkwNi4wIC0yNTlWLTI0OVExOTA2LjAgLTE4MiAxOTQ1LjAgLTE0NS4wUTE5ODQuMCAtMTA4IDIwNDIuMCAtMTA4WiIgZmlsbD0iIzE4MjAxRCIvPjxwYXRoIGQ9Ik0yNTE0LjAgMFYtMzkySDIzODguMFYtNDk2SDI1MTQuMFYtNTg4UTI1MTQuMCAtNjM5IDI1NDQuNSAtNjY5LjVRMjU3NS4wIC03MDAgMjYyNC4wIC03MDBIMjc1NC4wVi01OTZIMjY2OC4wUTI2NDAuMCAtNTk2IDI2NDAuMCAtNTY2Vi00OTZIMjc3MC4wVi0zOTJIMjY0MC4wVjBaIiBmaWxsPSIjMTgyMDFEIi8+PHBhdGggZD0iTTMwODQuMCAxNFEzMDEwLjAgMTQgMjk1My41IC0xNy41UTI4OTcuMCAtNDkgMjg2NS41IC0xMDYuNVEyODM0LjAgLTE2NCAyODM0LjAgLTI0MlYtMjU0UTI4MzQuMCAtMzMyIDI4NjUuMCAtMzg5LjVRMjg5Ni4wIC00NDcgMjk1Mi4wIC00NzguNVEzMDA4LjAgLTUxMCAzMDgyLjAgLTUxMFEzMTU1LjAgLTUxMCAzMjA5LjAgLTQ3Ny41UTMyNjMuMCAtNDQ1IDMyOTMuMCAtMzg3LjVRMzMyMy4wIC0zMzAgMzMyMy4wIC0yNTRWLTIxMUgyOTYyLjBRMjk2NC4wIC0xNjAgMzAwMC4wIC0xMjguMFEzMDM2LjAgLTk2IDMwODguMCAtOTZRMzE0MS4wIC05NiAzMTY2LjAgLTExOS4wUTMxOTEuMCAtMTQyIDMyMDQuMCAtMTcwTDMzMDcuMCAtMTE2UTMyOTMuMCAtOTAgMzI2Ni41IC01OS41UTMyNDAuMCAtMjkgMzE5Ni4wIC03LjVRMzE1Mi4wIDE0IDMwODQuMCAxNFpNMjk2My4wIC0zMDVIMzE5NS4wUTMxOTEuMCAtMzQ4IDMxNjAuNSAtMzc0LjBRMzEzMC4wIC00MDAgMzA4MS4wIC00MDBRMzAzMC4wIC00MDAgMzAwMC4wIC0zNzQuMFEyOTcwLjAgLTM0OCAyOTYzLjAgLTMwNVoiIGZpbGw9IiMxODIwMUQiLz48cGF0aCBkPSJNMzQyNS4wIDBWLTQ5NkgzNTUxLjBWMFpNMzQ4OC4wIC01NTRRMzQ1NC4wIC01NTQgMzQzMC41IC01NzYuMFEzNDA3LjAgLTU5OCAzNDA3LjAgLTYzNFEzNDA3LjAgLTY3MCAzNDMwLjUgLTY5Mi4wUTM0NTQuMCAtNzE0IDM0ODguMCAtNzE0UTM1MjMuMCAtNzE0IDM1NDYuMCAtNjkyLjBRMzU2OS4wIC02NzAgMzU2OS4wIC02MzRRMzU2OS4wIC01OTggMzU0Ni4wIC01NzYuMFEzNTIzLjAgLTU1NCAzNDg4LjAgLTU1NFoiIGZpbGw9IiMxODIwMUQiLz48cGF0aCBkPSJNMzk0OS4wIDE0UTM4MTcuMCAxNCAzNzM5LjAgLTU4LjVRMzY2MS4wIC0xMzEgMzY2MS4wIC0yNjZWLTQzNFEzNjYxLjAgLTU2OSAzNzM5LjAgLTY0MS41UTM4MTcuMCAtNzE0IDM5NDkuMCAtNzE0UTQwODEuMCAtNzE0IDQxNTkuMCAtNjQxLjVRNDIzNy4wIC01NjkgNDIzNy4wIC00MzRWLTI2NlE0MjM3LjAgLTEzMSA0MTU5LjAgLTU4LjVRNDA4MS4wIDE0IDM5NDkuMCAxNFpNMzk0OS4wIC0xMDRRNDAyMy4wIC0xMDQgNDA2NC4wIC0xNDcuMFE0MTA1LjAgLTE5MCA0MTA1LjAgLTI2MlYtNDM4UTQxMDUuMCAtNTEwIDQwNjQuMCAtNTUzLjBRNDAyMy4wIC01OTYgMzk0OS4wIC01OTZRMzg3Ni4wIC01OTYgMzgzNC41IC01NTMuMFEzNzkzLjAgLTUxMCAzNzkzLjAgLTQzOFYtMjYyUTM3OTMuMCAtMTkwIDM4MzQuNSAtMTQ3LjBRMzg3Ni4wIC0xMDQgMzk0OS4wIC0xMDRaTTM5OTUuMCAxODBRMzk0Ni4wIDE4MCAzOTE1LjUgMTQ5LjVRMzg4NS4wIDExOSAzODg1LjAgNjhWMEg0MDEzLjBWNDhRNDAxMy4wIDc4IDQwNDEuMCA3OEg0MTAwLjBWMTgwWiIgZmlsbD0iIzFGNEQzRiIvPjwvZz48L3N2Zz4K" alt="MingfeiQ"><span>品牌规范 v1.2</span></header><section class="cover light"><img class="logo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAuMCAtNzc3LjAgNTQ5OS43IDk3Ny4wIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwIC03NzcuMDApIHNjYWxlKDcuNjI1MDApIj48cGF0aCBkPSJNMCAwSDEwMFY2Mkw2MiAxMDBIMFoiIGZpbGw9IiMxRjREM0YiLz48cGF0aCBkPSJNMTEyIDc0VjExMkg3NFoiIGZpbGw9IiMxRjREM0YiLz48L2c+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTIxMi42OCAwKSI+PHBhdGggZD0iTTY2LjAgMFYtNzAwSDMxMS4wTDQzMi4wIC05MEg0NTAuMEw1NzEuMCAtNzAwSDgxNi4wVjBINjg4LjBWLTYwM0g2NzAuMEw1NTAuMCAwSDMzMi4wTDIxMi4wIC02MDNIMTk0LjBWMFoiIGZpbGw9IiMxODIwMUQiLz48cGF0aCBkPSJNOTQyLjAgMFYtNDk2SDEwNjguMFYwWk0xMDA1LjAgLTU1NFE5NzEuMCAtNTU0IDk0Ny41IC01NzYuMFE5MjQuMCAtNTk4IDkyNC4wIC02MzRROTI0LjAgLTY3MCA5NDcuNSAtNjkyLjBROTcxLjAgLTcxNCAxMDA1LjAgLTcxNFExMDQwLjAgLTcxNCAxMDYzLjAgLTY5Mi4wUTEwODYuMCAtNjcwIDEwODYuMCAtNjM0UTEwODYuMCAtNTk4IDEwNjMuMCAtNTc2LjBRMTA0MC4wIC01NTQgMTAwNS4wIC01NTRaIiBmaWxsPSIjMTgyMDFEIi8+PHBhdGggZD0iTTExOTguMCAwVi00OTZIMTMyMi4wVi00MzFIMTM0MC4wUTEzNTIuMCAtNDU3IDEzODUuMCAtNDgwLjVRMTQxOC4wIC01MDQgMTQ4NS4wIC01MDRRMTU0My4wIC01MDQgMTU4Ni41IC00NzcuNVExNjMwLjAgLTQ1MSAxNjU0LjAgLTQwNC41UTE2NzguMCAtMzU4IDE2NzguMCAtMjk2VjBIMTU1Mi4wVi0yODZRMTU1Mi4wIC0zNDIgMTUyNC41IC0zNzAuMFExNDk3LjAgLTM5OCAxNDQ2LjAgLTM5OFExMzg4LjAgLTM5OCAxMzU2LjAgLTM1OS41UTEzMjQuMCAtMzIxIDEzMjQuMCAtMjUyVjBaIiBmaWxsPSIjMTgyMDFEIi8+PHBhdGggZD0iTTE3ODAuMCAtMjQ2Vi0yNjJRMTc4MC4wIC0zNDAgMTgxMS4wIC0zOTUuNVExODQyLjAgLTQ1MSAxODkzLjUgLTQ4MC41UTE5NDUuMCAtNTEwIDIwMDYuMCAtNTEwUTIwNzQuMCAtNTEwIDIxMDkuMCAtNDg2LjBRMjE0NC4wIC00NjIgMjE2MC4wIC00MzZIMjE3OC4wVi00OTZIMjMwMi4wVjg4UTIzMDIuMCAxMzkgMjI3Mi4wIDE2OS41UTIyNDIuMCAyMDAgMjE5Mi4wIDIwMEgxODYwLjBWOTBIMjE0OC4wUTIxNzYuMCA5MCAyMTc2LjAgNjBWLTY5SDIxNTguMFEyMTQ4LjAgLTUzIDIxMzAuMCAtMzYuNVEyMTEyLjAgLTIwIDIwODIuMCAtOS4wUTIwNTIuMCAyIDIwMDYuMCAyUTE5NDUuMCAyIDE4OTMuNSAtMjcuNVExODQyLjAgLTU3IDE4MTEuMCAtMTEyLjVRMTc4MC4wIC0xNjggMTc4MC4wIC0yNDZaTTIwNDIuMCAtMTA4UTIxMDAuMCAtMTA4IDIxMzkuMCAtMTQ1LjBRMjE3OC4wIC0xODIgMjE3OC4wIC0yNDlWLTI1OVEyMTc4LjAgLTMyNyAyMTM5LjUgLTM2My41UTIxMDEuMCAtNDAwIDIwNDIuMCAtNDAwUTE5ODQuMCAtNDAwIDE5NDUuMCAtMzYzLjVRMTkwNi4wIC0zMjcgMTkwNi4wIC0yNTlWLTI0OVExOTA2LjAgLTE4MiAxOTQ1LjAgLTE0NS4wUTE5ODQuMCAtMTA4IDIwNDIuMCAtMTA4WiIgZmlsbD0iIzE4MjAxRCIvPjxwYXRoIGQ9Ik0yNTE0LjAgMFYtMzkySDIzODguMFYtNDk2SDI1MTQuMFYtNTg4UTI1MTQuMCAtNjM5IDI1NDQuNSAtNjY5LjVRMjU3NS4wIC03MDAgMjYyNC4wIC03MDBIMjc1NC4wVi01OTZIMjY2OC4wUTI2NDAuMCAtNTk2IDI2NDAuMCAtNTY2Vi00OTZIMjc3MC4wVi0zOTJIMjY0MC4wVjBaIiBmaWxsPSIjMTgyMDFEIi8+PHBhdGggZD0iTTMwODQuMCAxNFEzMDEwLjAgMTQgMjk1My41IC0xNy41UTI4OTcuMCAtNDkgMjg2NS41IC0xMDYuNVEyODM0LjAgLTE2NCAyODM0LjAgLTI0MlYtMjU0UTI4MzQuMCAtMzMyIDI4NjUuMCAtMzg5LjVRMjg5Ni4wIC00NDcgMjk1Mi4wIC00NzguNVEzMDA4LjAgLTUxMCAzMDgyLjAgLTUxMFEzMTU1LjAgLTUxMCAzMjA5LjAgLTQ3Ny41UTMyNjMuMCAtNDQ1IDMyOTMuMCAtMzg3LjVRMzMyMy4wIC0zMzAgMzMyMy4wIC0yNTRWLTIxMUgyOTYyLjBRMjk2NC4wIC0xNjAgMzAwMC4wIC0xMjguMFEzMDM2LjAgLTk2IDMwODguMCAtOTZRMzE0MS4wIC05NiAzMTY2LjAgLTExOS4wUTMxOTEuMCAtMTQyIDMyMDQuMCAtMTcwTDMzMDcuMCAtMTE2UTMyOTMuMCAtOTAgMzI2Ni41IC01OS41UTMyNDAuMCAtMjkgMzE5Ni4wIC03LjVRMzE1Mi4wIDE0IDMwODQuMCAxNFpNMjk2My4wIC0zMDVIMzE5NS4wUTMxOTEuMCAtMzQ4IDMxNjAuNSAtMzc0LjBRMzEzMC4wIC00MDAgMzA4MS4wIC00MDBRMzAzMC4wIC00MDAgMzAwMC4wIC0zNzQuMFEyOTcwLjAgLTM0OCAyOTYzLjAgLTMwNVoiIGZpbGw9IiMxODIwMUQiLz48cGF0aCBkPSJNMzQyNS4wIDBWLTQ5NkgzNTUxLjBWMFpNMzQ4OC4wIC01NTRRMzQ1NC4wIC01NTQgMzQzMC41IC01NzYuMFEzNDA3LjAgLTU5OCAzNDA3LjAgLTYzNFEzNDA3LjAgLTY3MCAzNDMwLjUgLTY5Mi4wUTM0NTQuMCAtNzE0IDM0ODguMCAtNzE0UTM1MjMuMCAtNzE0IDM1NDYuMCAtNjkyLjBRMzU2OS4wIC02NzAgMzU2OS4wIC02MzRRMzU2OS4wIC01OTggMzU0Ni4wIC01NzYuMFEzNTIzLjAgLTU1NCAzNDg4LjAgLTU1NFoiIGZpbGw9IiMxODIwMUQiLz48cGF0aCBkPSJNMzk0OS4wIDE0UTM4MTcuMCAxNCAzNzM5LjAgLTU4LjVRMzY2MS4wIC0xMzEgMzY2MS4wIC0yNjZWLTQzNFEzNjYxLjAgLTU2OSAzNzM5LjAgLTY0MS41UTM4MTcuMCAtNzE0IDM5NDkuMCAtNzE0UTQwODEuMCAtNzE0IDQxNTkuMCAtNjQxLjVRNDIzNy4wIC01NjkgNDIzNy4wIC00MzRWLTI2NlE0MjM3LjAgLTEzMSA0MTU5LjAgLTU4LjVRNDA4MS4wIDE0IDM5NDkuMCAxNFpNMzk0OS4wIC0xMDRRNDAyMy4wIC0xMDQgNDA2NC4wIC0xNDcuMFE0MTA1LjAgLTE5MCA0MTA1LjAgLTI2MlYtNDM4UTQxMDUuMCAtNTEwIDQwNjQuMCAtNTUzLjBRNDAyMy4wIC01OTYgMzk0OS4wIC01OTZRMzg3Ni4wIC01OTYgMzgzNC41IC01NTMuMFEzNzkzLjAgLTUxMCAzNzkzLjAgLTQzOFYtMjYyUTM3OTMuMCAtMTkwIDM4MzQuNSAtMTQ3LjBRMzg3Ni4wIC0xMDQgMzk0OS4wIC0xMDRaTTM5OTUuMCAxODBRMzk0Ni4wIDE4MCAzOTE1LjUgMTQ5LjVRMzg4NS4wIDExOSAzODg1LjAgNjhWMEg0MDEzLjBWNDhRNDAxMy4wIDc4IDQwNDEuMCA3OEg0MTAwLjBWMTgwWiIgZmlsbD0iIzFGNEQzRiIvPjwvZz48L3N2Zz4K" alt="MingfeiQ"><div class="titles"><div class="kicker">品牌规范 v1.2</div><h1>MingfeiQ <span class="hl">品牌</span>规范</h1><div class="subtitle">MingfeiQ 在 PPT、HTML 和 PDF 里使用的颜色、字体、标志、版式和文案规则</div></div><div class="meta"><b>作者</b>MingfeiQ<br><b>日期</b><span class="num">2026.12</span></div><svg class="art" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect x="0.00" y="0.00" width="305.11" height="200.00" fill="#DDE4E2"/><polygon points="29.02,40.00 64.74,40.00 64.74,62.14 51.17,75.71 29.02,75.71" fill="#8FA69F"/><polygon points="98.04,40.00 133.76,40.00 133.76,62.14 120.19,75.71 98.04,75.71" fill="#8FA69F"/><polygon points="167.07,40.00 202.78,40.00 202.78,62.14 189.21,75.71 167.07,75.71" fill="#8FA69F"/><polygon points="236.09,40.00 271.80,40.00 271.80,62.14 258.23,75.71 236.09,75.71" fill="#8FA69F"/><polygon points="29.02,120.00 64.74,120.00 64.74,142.14 51.17,155.71 29.02,155.71" fill="#8FA69F"/><polygon points="98.04,120.00 133.76,120.00 133.76,142.14 120.19,155.71 98.04,155.71" fill="#8FA69F"/><polygon points="167.07,120.00 202.78,120.00 202.78,142.14 189.21,155.71 167.07,155.71" fill="#C9A24A"/><polygon points="207.07,146.43 207.07,160.00 193.50,160.00" fill="#C9A24A"/><polygon points="236.09,120.00 271.80,120.00 271.80,142.14 258.23,155.71 236.09,155.71" fill="#8FA69F"/><rect x="305.11" y="0.00" width="261.14" height="200.00" fill="#6E8F82"/><polygon points="385.68,50.00 474.97,50.00 474.97,105.36 441.04,139.29 385.68,139.29" fill="#FFFFFF"/><polygon points="485.68,116.07 485.68,150.00 451.75,150.00" fill="#FFFFFF"/><rect x="566.25" y="0.00" width="313.75" height="200.00" fill="#EFF3F2"/><line x1="588.47" y1="0.00" x2="588.47" y2="200.00" stroke="#BCCAC5" stroke-width="0.556"/><line x1="610.69" y1="0.00" x2="610.69" y2="200.00" stroke="#BCCAC5" stroke-width="0.556"/><line x1="632.92" y1="0.00" x2="632.92" y2="200.00" stroke="#BCCAC5" stroke-width="0.556"/><line x1="655.14" y1="0.00" x2="655.14" y2="200.00" stroke="#BCCAC5" stroke-width="0.556"/><line x1="677.36" y1="0.00" x2="677.36" y2="200.00" stroke="#BCCAC5" stroke-width="0.556"/><line x1="699.58" y1="0.00" x2="699.58" y2="200.00" stroke="#BCCAC5" stroke-width="0.556"/><line x1="721.81" y1="0.00" x2="721.81" y2="200.00" stroke="#BCCAC5" stroke-width="0.556"/><line x1="744.03" y1="0.00" x2="744.03" y2="200.00" stroke="#BCCAC5" stroke-width="0.556"/><line x1="766.25" y1="0.00" x2="766.25" y2="200.00" stroke="#BCCAC5" stroke-width="0.556"/><line x1="788.47" y1="0.00" x2="788.47" y2="200.00" stroke="#BCCAC5" stroke-width="0.556"/><line x1="810.69" y1="0.00" x2="810.69" y2="200.00" stroke="#BCCAC5" stroke-width="0.556"/><line x1="832.92" y1="0.00" x2="832.92" y2="200.00" stroke="#BCCAC5" stroke-width="0.556"/><line x1="855.14" y1="0.00" x2="855.14" y2="200.00" stroke="#BCCAC5" stroke-width="0.556"/><line x1="877.36" y1="0.00" x2="877.36" y2="200.00" stroke="#BCCAC5" stroke-width="0.556"/><line x1="566.25" y1="22.22" x2="880.00" y2="22.22" stroke="#BCCAC5" stroke-width="0.556"/><line x1="566.25" y1="44.44" x2="880.00" y2="44.44" stroke="#BCCAC5" stroke-width="0.556"/><line x1="566.25" y1="66.67" x2="880.00" y2="66.67" stroke="#BCCAC5" stroke-width="0.556"/><line x1="566.25" y1="88.89" x2="880.00" y2="88.89" stroke="#BCCAC5" stroke-width="0.556"/><line x1="566.25" y1="111.11" x2="880.00" y2="111.11" stroke="#BCCAC5" stroke-width="0.556"/><line x1="566.25" y1="133.33" x2="880.00" y2="133.33" stroke="#BCCAC5" stroke-width="0.556"/><line x1="566.25" y1="155.56" x2="880.00" y2="155.56" stroke="#BCCAC5" stroke-width="0.556"/><line x1="566.25" y1="177.78" x2="880.00" y2="177.78" stroke="#BCCAC5" stroke-width="0.556"/><polygon points="749.36,48.76 831.50,48.76 831.50,99.68 800.29,130.90 749.36,130.90" fill="#1F4D3F"/><polygon points="841.36,109.54 841.36,140.76 810.14,140.76" fill="#1F4D3F"/></svg></section><main><h1>品牌核心</h1>
 <p class="lead">MingfeiQ 是一个技术与 AI 咨询的个人品牌。这份规范定它在 PPT、HTML 和 PDF 里的颜色、字体、标志和版式。主色是偏青的墨绿 #1f4d3f，叫“松烟”。</p>
 
 <h2>用色比例</h2>
@@ -401,6 +429,7 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
 <li>多系列按 1→6 顺序取色，超过 6 个系列请合并为“其他”。</li>
 <li>单系列图表用 <strong>色阶 200 打底 + 主色高亮关键项</strong>，让读者一眼看到结论。</li>
 <li>网格线用 border 色，坐标文字用 muted 色；图下方注明“来源：…”。</li>
+<li><strong>图卡标题写结论</strong>：写“松烟对白底的对比度最高”，不写“图表色对比度”。说明行写范围和单位。</li>
 </ul>
 <h2>对比度规则</h2>
 <table>
@@ -475,13 +504,14 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
 <td>正文、表格、说明</td>
 </tr>
 <tr>
-<td>代码 Mono</td>
-<td>JetBrains Mono Medium</td>
+<td>等宽 Mono</td>
+<td>JetBrains Mono Regular / Medium</td>
 <td>思源黑体</td>
-<td>代码和命令；数字用正文字体的等宽数字</td>
+<td>代码和命令，以及标记位置和数量的数字：章节号、图号、页码、日期、表格里的数值列</td>
 </tr>
 </tbody>
 </table>
+<p>大数字（数据条、大数字页）仍用标题字体；等宽字只排编号和表格里的数字，不排正文里的数字。</p>
 <h2>字号层级</h2>
 <table>
 <thead>
@@ -544,13 +574,32 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
 <li>正文两端对齐，每行约 38 个汉字；段间距约 0.3 行。</li>
 <li>强调用 <strong>加粗</strong> 或品牌色，不用下划线、斜体（中文没有真正的斜体）。</li>
 </ul>
+<h1>图卡与封面图形</h1>
+<p class="lead">页面本身只用中性色和少量品牌色，颜色集中在图表、配图和封面图形上。所有图都放在同一种卡片里，封面图形由标志的切角方块生成。</p>
+
+<h2>图卡和图号</h2>
+<ul>
+<li>图表和图片用同一种卡片：surface 底色、border 描边、圆角，卡片底部写图号和说明。</li>
+<li>报告里的图按出现顺序自动编号“图 1”“图 2”，图号用等宽字，后面接来源或说明，正文可以写“见图 2”。</li>
+<li>单独成行的图片写成 <code>![说明](图片.png)</code>，方括号里的文字既是图注也是 alt 文本。没有说明的图片会让构建停止。</li>
+<li>截图和照片保持原样，不加滤镜、阴影或装饰边框。</li>
+</ul>
+<h2>封面图形</h2>
+<p>报告封面的下方和演示稿封面的右侧，是由 <code>scripts/motif.py</code> 生成的图形，不需要手画或另找图片。</p>
+<ul>
+<li><strong>组成</strong>：两到三块面板。一块是方格纸加一个大的切角方块，一块是品牌色平涂加一个白色切角方块，一块是一排小切角方块，其中一个用暗金。</li>
+<li><strong>颜色</strong>：只用主色色阶、灰绿、暗金和图表蓝，暗金每张最多一处。</li>
+<li><strong>由标题决定</strong>：同一个标题每次生成的图形一样，换标题就换图形，不需要额外设置。</li>
+<li><strong>不用的东西</strong>：照片、渐变、3D 渲染、AI 生成图，都不能作为封面或装饰图。</li>
+</ul>
 <h1>版式</h1>
 <p class="lead">PPT 和 HTML 演示稿共用一套 16:9 网格，PDF 报告用 A4。</p>
 
 <h2>PPT（16:9，13.33 × 7.5 英寸）</h2>
 <ul>
 <li>左右边距 0.75 in，顶部 0.6 in，底部 0.5 in；12 栏网格，栏间距 0.25 in。</li>
-<li>固定元素：左上角标志，右上角页码 <code>03 / 12</code>，右下角演示标题。页码和标题用正文字体（等宽数字）、次要文字色。</li>
+<li>固定元素：左上角标志，右上角页码 <code>03 / 12</code>，右下角演示标题。页码用等宽字，标题用正文字体，都用次要文字色。</li>
+<li>封面右侧的面板是封面图形，见“图卡与封面图形”。</li>
 <li>节奏：深色封面 → 浅色内容页 → 墨绿章节页 → 深色重点页（大数字）→ 深色结尾页。</li>
 <li>每页结构：标题（一句话结论）→ 内容区。用 <code>[[…]]</code> 给一个词上色只用在封面标题，内容页的标题整句同色。眉题可选，一份演示里最多用两三次。</li>
 </ul>
@@ -560,13 +609,18 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
 <li>页边距：上 24 mm、下 20 mm、左右 22 mm。</li>
 <li>页眉：标志和文档类型；页脚：文档标题和页码 <code>2 / 8</code>。</li>
 <li>每个一级标题新起一页，自动编号 <code>01</code>。</li>
-<li>组件：导语、数据条、提示框（引用块）、图表、表格、代码块。</li>
+<li>组件：导语、数据条、提示框（引用块）、图表、图片、表格、代码块。</li>
+</ul>
+<h2>网页版报告</h2>
+<ul>
+<li>正文栏宽 680 px，正文直接放在页面底色上；图表和图片的卡片加宽到 880 px，和封面同宽。</li>
+<li>目录可选：front matter 写 <code>toc: true</code> 时，宽屏左侧显示编号目录，滚动时标出当前一节；默认不显示，PDF 里也没有。</li>
 </ul>
 <h1>文案</h1>
 <p>文案要让读者一眼看出这份文档讲的是什么，凭什么可信。下面这些规则来自 taste-skill 的文案规范，<code>mq.py</code> 构建前会用 <code>copy_lint.py</code> 检查一遍，出现 FAIL 就停止构建。</p>
 <h2>写法</h2>
 <ul>
-<li><strong>标题写结论或名称</strong>，里面要有具体的名词或数字，例如“松烟对白底的对比度是 9.6:1”。不写“三阶段方法，6 个月见效”这种两段式口号。</li>
+<li><strong>标题写结论或名称</strong>（图卡标题也一样），里面要有具体的名词或数字，例如“松烟对白底的对比度是 9.6:1”。不写“三阶段方法，6 个月见效”这种两段式口号。</li>
 <li><strong>数字必须有来源</strong>，写进句子里并带单位。没有来源的百分比、客户数、案例和引言一律不写。</li>
 <li><strong>不加“示例数据”“仅供参考”之类的标注。</strong> 没有真实数据，就不放这张图表或这个数字。</li>
 <li><strong>用事实代替形容词。</strong> 不写“专业”“高效”“用心”，改写成它们指向的具体事实。</li>
@@ -652,4 +706,4 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
 </tbody>
 </table>
 <p>HTML 是单个文件，CSS、JS、标志和西文字体都内嵌在里面，可以直接发给别人。</p>
-<p>字体文件在 <code>fonts/</code>（西文）。中文字体请安装 <a href="https://fonts.google.com/noto/specimen/Noto+Sans+SC">思源黑体 Noto Sans SC</a>。</p></main><footer class="web-footer"><span>MingfeiQ</span><span>品牌规范 v1.1</span></footer></body></html>
+<p>字体文件在 <code>fonts/</code>（西文）。中文字体请安装 <a href="https://fonts.google.com/noto/specimen/Noto+Sans+SC">思源黑体 Noto Sans SC</a>。</p></main><footer class="web-footer"><span>MingfeiQ</span><span>品牌规范 v1.2</span></footer></body></html>
