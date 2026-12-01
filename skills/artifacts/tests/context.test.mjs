@@ -177,9 +177,11 @@ test("humanText", () => {
     "Update on pull request #19 (https://github.com/o/r/pull/19), which T3 Code is watching for you:",
     "[T3 Code: the agent in T3 thread \"x\" finished]",
     "You were interrupted. Continue where you left off and finish the remaining steps.",
+    "You were interrupted; resume ticket #53 from your last step",
     "Continue where you left off. Your last turn was cut short",
   ]) assert.equal(humanText(auto), null, auto);
   assert.equal(humanText("Update the README"), "Update the README");
+  assert.equal(humanText("Continue where you left off, and rename it"), "Continue where you left off, and rename it");
   assert.equal(humanText("看这张图\n[Image: source: /tmp/1.png]"), "看这张图");
   assert.equal(Array.from(humanText("字".repeat(800))).length, 500);
 });
@@ -247,5 +249,22 @@ test("a message queued mid-turn is a human prompt; T3 child-task notices are not
     assert.equal(ctx.prompt, "改成深色主题");
   } finally {
     await fs.rm(home, { recursive: true, force: true });
+  }
+});
+
+test("a message whose first block is a client notice keeps the human text after it", async () => {
+  const h = await fs.mkdtemp(path.join(os.tmpdir(), ".ctx-blocks-"));
+  try {
+    const file = path.join(h, ".claude/projects/-w/33333333-aaaa-bbbb-cccc-000000000001.jsonl");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, jsonl([
+      cc("user", [{ type: "text", text: "Update on pull request #7 (https://x/pull/7), which T3 Code is watching for you:" }, { type: "text", text: "把图改成竖版" }]),
+      cc("user", "This session is being continued from a previous conversation that ran out of context."),
+      toolUse("Write", { file_path: "/w/chart.svg", content: "<svg/>" }),
+    ]));
+    const r = await findContext("/w/chart.svg", { home: h, now: Date.now() });
+    assert.equal(r.prompt, "把图改成竖版");
+  } finally {
+    await fs.rm(h, { recursive: true, force: true });
   }
 });

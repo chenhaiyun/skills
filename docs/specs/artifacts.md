@@ -160,7 +160,7 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 规则细节：
 
 - 对话进行中补发的消息算真人消息。Claude Code 把它记成 `queued_command` 附件。
-- 工具结果、系统注入的内容（以 `<` 开头的块、`# AGENTS.md`）不算真人消息。客户端以用户名义发的消息也不算：上下文压缩后的摘要（`This session is being continued…`）、`[Request interrupted by user…]`，T3 Code 的 PR 通知（`Update on pull request #`）、线程通知（`[T3 Code: `）、子任务完成通知（`Delegated task `）和自动续跑提示（`You were interrupted`、`Continue where you left off.`）。
+- 工具结果、系统注入的内容（以 `<` 开头的块、`# AGENTS.md`）不算真人消息。客户端以用户名义发的消息也不算：上下文压缩后的摘要（`This session is being continued…`）、`[Request interrupted by user…]`，T3 Code 的 PR 通知（`Update on pull request #`）、线程通知（`[T3 Code: `）、子任务完成通知（`Delegated task `）和自动续跑提示（`You were interrupted. Continue where you left off`、`You were interrupted; resume ticket #`、`Continue where you left off. Your last turn was cut short`）。
 - 如果是 Claude Code 子代理（`<session>/subagents/*.jsonl`）产生的，取父会话里那次调用之前的真人消息。
 
 ## 生成描述

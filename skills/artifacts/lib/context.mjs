@@ -206,7 +206,9 @@ const MARKER_LINE = /^\s*\[(?:Image|Attached|File|Pasted)\b[^\]\n]*\]\s*$/gm;
 // pull request and thread notices, its finished child-task notices and auto-resume prompts.
 const AUTOMATED = [
   "# AGENTS.md", "This session is being continued from a previous conversation", "[Request interrupted by user",
-  "Update on pull request #", "[T3 Code: ", "Delegated task ", "You were interrupted", "Continue where you left off.",
+  "Update on pull request #", "[T3 Code: ", "Delegated task ",
+  "You were interrupted. Continue where you left off", "You were interrupted; resume ticket #",
+  "Continue where you left off. Your last turn was cut short",
 ];
 
 /** The human-typed part of a message text, or null when the text is injected context. */
