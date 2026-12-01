@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { CONFIG_PATH, HOME, RUNTIME_DIR, defaultRoots, loadConfig, readConfig, writeConfig } from "../lib/config.mjs";
-import { classify, fileKey, machineName, viewUrl, walk } from "../lib/rules.mjs";
+import { classify, fileKey, machineName, notMadeHere, viewUrl, walk } from "../lib/rules.mjs";
 
 const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVICE = "artifacts";
@@ -339,7 +339,7 @@ async function session() {
   const a = await aws(cfg.region);
   const out = await a.requireStack(a.cfn, cfg.stack, cfg.region);
   const { Pipeline } = await import("../lib/pipeline.mjs");
-  const pipeline = new Pipeline({ s3: a.s3, bedrock: a.bedrock, bucket: out.BucketName, machine: cfg.machine, model: cfg.model, region: cfg.region, log });
+  const pipeline = new Pipeline({ s3: a.s3, bedrock: a.bedrock, bucket: out.BucketName, machine: cfg.machine, model: cfg.model, region: cfg.region, roots: cfg.roots, log });
   return { cfg, ...a, out, pipeline };
 }
 
@@ -380,11 +380,19 @@ async function cmdBackfill(args) {
   const { gitInfo } = await import("../lib/git.mjs");
   const known = await pipeline.entries();
   const todo = [];
+  const skipped = {};
   for (const root of cfg.roots) {
     for await (const f of walk(root, sinceMs)) {
       const prev = known[f.path];
       if (prev && prev.size === f.stats.size && prev.mtime === new Date(f.stats.mtimeMs).toISOString()) continue;
-      if ((await gitInfo(f.path)).tracked) continue;
+      const git = await gitInfo(f.path);
+      if (git.tracked) continue;
+      const why = await notMadeHere(f.path, classify(f.path).type, { inRepo: Boolean(git.repo), roots: cfg.roots });
+      if (why) {
+        const k = why.startsWith("saved") ? "抓下来的网页" : "项目副本里的文件";
+        skipped[k] = (skipped[k] ?? 0) + 1;
+        continue;
+      }
       todo.push(f);
     }
   }
@@ -396,6 +404,7 @@ async function cmdBackfill(args) {
     bytes += f.stats.size;
   }
   console.log(`最近 ${days} 天有 ${todo.length} 个文件待补传，共 ${(bytes / 1e6).toFixed(1)} MB：${Object.entries(byType).map(([t, n]) => `${t} ${n}`).join("，") || "无"}`);
+  if (Object.keys(skipped).length) console.log(`不收：${Object.entries(skipped).map(([k, n]) => `${k} ${n}`).join("，")}`);
   if (!values.yes) {
     console.log("确认后加 --yes 再跑一次就开始上传。");
     return;

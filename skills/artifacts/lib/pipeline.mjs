@@ -9,7 +9,7 @@ import { findContext } from "./context.mjs";
 import { describe, excerpt } from "./describe.mjs";
 import { gitInfo } from "./git.mjs";
 import { officeToPdf } from "./media.mjs";
-import { CONTENT_TYPES, MAX_SIZE, classify, fileKey, previewKey } from "./rules.mjs";
+import { CONTENT_TYPES, MAX_SIZE, classify, fileKey, notMadeHere, previewKey } from "./rules.mjs";
 import { readIndex, updateIndex } from "./index-store.mjs";
 
 /** The model's tags minus ones that only repeat a metadata field (project, extension, type). */
@@ -33,7 +33,7 @@ async function put(s3, bucket, key, file, size, contentType, sha) {
 }
 
 /**
- * The pipeline for one machine. `ctx`: {s3, bedrock, bucket, machine, model, region, log}.
+ * The pipeline for one machine. `ctx`: {s3, bedrock, bucket, machine, model, region, roots, log}.
  * Keeps a cached copy of this machine's index to decide quickly what is already archived.
  */
 export class Pipeline {
@@ -73,6 +73,11 @@ export class Pipeline {
 
     const git = await gitInfo(absPath);
     if (git.tracked) return "skip: tracked by git";
+    // An explicit upload (force) archives the file whatever it looks like.
+    if (!force) {
+      const why = await notMadeHere(absPath, kind.type, { inRepo: Boolean(git.repo), roots: this.ctx.roots });
+      if (why) return `skip: ${why}`;
+    }
     const sha = await sha256(absPath);
     if (prev?.sha256 === sha) {
       await this.save(absPath, (e) => { e.mtime = mtime; });

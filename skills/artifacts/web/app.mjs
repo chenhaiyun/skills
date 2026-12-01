@@ -1,4 +1,5 @@
 // Request routing. No AWS SDK here: S3 access goes through the injected `store` (see store.mjs).
+import { readdirSync, readFileSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { mergeIndexes, search } from '../lib/search.mjs';
 import { clearCookie, COOKIE, parseCookies, safeNext, sessionCookie, sessionKey, signSession, verifyPassword, verifySession } from './auth.mjs';
@@ -30,6 +31,17 @@ export const PAGE_CSP = [
   "form-action 'self'",
   "frame-ancestors 'self'",
 ].join('; ');
+
+// Fonts and logos under web/static, read once. Public (the login page uses them) and served with CORS, so the
+// sandboxed md page, whose origin is opaque, can load the fonts too.
+const STATIC_TYPES = { woff2: 'font/woff2', svg: 'image/svg+xml' };
+const STATIC = new Map();
+for (const dir of ['', 'fonts/']) {
+  for (const name of readdirSync(new URL(`./static/${dir}`, import.meta.url))) {
+    const type = STATIC_TYPES[name.slice(name.lastIndexOf('.') + 1)];
+    if (type) STATIC.set(`/static/${dir}${name}`, { type, body: readFileSync(new URL(`./static/${dir}${name}`, import.meta.url)) });
+  }
+}
 
 /** A store error meaning the object or version does not exist. */
 export class NotFound extends Error {}
@@ -203,6 +215,10 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
       return send(res, 403, 'Forbidden');
     }
     if (path === '/favicon.ico') return send(res, 204, '', { 'Cache-Control': 'max-age=86400' }); // browsers ask on every page
+    if (STATIC.has(path)) {
+      const f = STATIC.get(path);
+      return send(res, 200, f.body, { 'Content-Type': f.type, 'Cache-Control': 'public, max-age=604800', 'Access-Control-Allow-Origin': '*' });
+    }
     if (path === '/login') return login(req, res, url);
     if (path === '/logout' && req.method === 'POST') return send(res, 303, '', { Location: '/login', 'Set-Cookie': clearCookie });
 
@@ -212,7 +228,7 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
     }
 
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method Not Allowed', { Allow: 'GET, HEAD' });
-    if (path === '/') return html(res, 200, listPage());
+    if (path === '/') return html(res, 200, listPage({ machines: new Set((await entries()).map((e) => e.machine)).size }));
     if (path === '/api/search') return apiSearch(res, url);
     // url.pathname is still percent-encoded (and dot segments are resolved), so safeKey decodes exactly once.
     if (path.startsWith('/view/')) return view(res, url, path.slice('/view/'.length));

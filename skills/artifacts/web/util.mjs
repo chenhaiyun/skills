@@ -109,6 +109,6 @@ export function formatTime(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export const TYPE_LABELS = { md: 'Markdown', html: 'HTML', pdf: 'PDF', office: 'Office', image: '图片', video: '视频' };
+export const TYPE_LABELS = { html: '网页', md: 'Markdown', image: '图片', office: 'Office', pdf: 'PDF', video: '视频' };
 const AGENT_LABELS = { 'claude-code': 'Claude Code', codex: 'Codex', 't3-code': 'T3 Code' };
 export const agentLabel = (a) => (a ? AGENT_LABELS[a] ?? a : '');

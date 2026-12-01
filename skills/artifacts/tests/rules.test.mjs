@@ -47,3 +47,71 @@ test("walk finds artifacts, honours depth, ignores dirs and old files", async ()
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("isSavedWebPage: a page saved from a site, not one an agent wrote", async () => {
+  const { isSavedWebPage } = await import("../lib/rules.mjs");
+  const saved = `<html><head><link rel="stylesheet" href="/_next/static/a.css"><link rel="canonical" href="https://www.example.com/research/x"/></head></html>`;
+  assert.equal(isSavedWebPage(saved), true);
+  assert.equal(isSavedWebPage(`<meta property="og:url" content="https://example.com/a"><script src="/app.js"></script>`), true);
+  // its own address but self-contained: an agent's page can say where it will be published
+  assert.equal(isSavedWebPage(`<link rel="canonical" href="https://example.com/a"><link rel="stylesheet" href="style.css">`), false);
+  // root-relative resources but no address on the web: an agent's page for a local server
+  assert.equal(isSavedWebPage(`<link rel="stylesheet" href="/style.css"><img src="/a.png">`), false);
+  // protocol-relative is not root-relative
+  assert.equal(isSavedWebPage(`<link rel="canonical" href="https://e.com/"><script src="//cdn.e.com/a.js"></script>`), false);
+  assert.equal(isSavedWebPage(`<p>link rel=canonical href=https://e.com and src="/x"</p>`), false);
+  // attributes in either order
+  assert.equal(isSavedWebPage(`<link href="https://e.com/x" rel="canonical"><link href="/_next/a.css" rel="stylesheet">`), true);
+  assert.equal(isSavedWebPage(`<meta content='https://e.com/x' property='og:url'><img src=/a.png>`), true);
+  // a site an agent built for a known domain: an icon at the root loads nothing that matters
+  assert.equal(isSavedWebPage(`<link rel="canonical" href="https://acme.example/"><link rel="icon" href="/favicon.svg">`), false);
+  // a starter template's commented-out canonical, and tags inside inline script, don't count
+  assert.equal(isSavedWebPage(`<!-- <link rel="canonical" href="https://client.example/"> --><img src="/hero.jpg">`), false);
+  assert.equal(isSavedWebPage(`<script>const t = '<link rel="canonical" href="https://e.com/">';</script><script src="/app.js"></script>`), false);
+});
+
+test("isSavedWebPage stays linear on hostile input", async () => {
+  const { isSavedWebPage } = await import("../lib/rules.mjs");
+  const big = 512 * 1024;
+  for (const unit of ["<!--", "<link ", "<script>", "<meta a", "<img src=/" + "a".repeat(5000)]) {
+    const t = Date.now();
+    assert.equal(isSavedWebPage(unit.repeat(Math.ceil(big / unit.length)).slice(0, big)), false);
+    assert.ok(Date.now() - t < 500, `${JSON.stringify(unit.slice(0, 10))} took ${Date.now() - t} ms`);
+  }
+  const t = Date.now();
+  isSavedWebPage("<link " + "a".repeat(big)); // one huge unclosed tag
+  isSavedWebPage("<link " + "a".repeat(big) + ">");
+  assert.ok(Date.now() - t < 500);
+});
+
+test("notMadeHere: saved web pages and project copies outside git", async () => {
+  const { notMadeHere } = await import("../lib/rules.mjs");
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-copy-"));
+  try {
+    const roots = [{ path: dir }];
+    const w = async (p, s = "x") => { await fs.mkdir(path.dirname(path.join(dir, p)), { recursive: true }); await fs.writeFile(path.join(dir, p), s); return path.join(dir, p); };
+    await w("repo-src/package.json", "{}");
+    const deep = await w("repo-src/docs/guide/intro.md");
+    const report = await w("report/summary.md");
+    const page = await w("pages/a.html", `<link rel="canonical" href="https://e.com/a"><script src="/_next/x.js"></script>`);
+    const own = await w("report/index.html", "<h1>hi</h1>");
+    assert.match(await notMadeHere(deep, "md", { inRepo: false, roots }), /^in a project copy outside git \(.*repo-src\)$/);
+    assert.equal(await notMadeHere(deep, "md", { inRepo: true, roots }), null); // a manifest inside a repo is the project's own
+    assert.equal(await notMadeHere(report, "md", { inRepo: false, roots }), null);
+    assert.equal(await notMadeHere(page, "html", { inRepo: false, roots }), "saved web page");
+    assert.equal(await notMadeHere(page, "html", { inRepo: true, roots }), "saved web page");
+    assert.equal(await notMadeHere(own, "html", { inRepo: false, roots }), null);
+    // gone or unreadable: left to the pipeline's own checks
+    assert.equal(await notMadeHere(path.join(dir, "report", "gone.html"), "html", { inRepo: false, roots }), null);
+    if (process.getuid?.() !== 0) {
+      await fs.chmod(own, 0o000);
+      assert.equal(await notMadeHere(own, "html", { inRepo: false, roots }), null);
+      await fs.chmod(own, 0o644);
+    }
+    // the watch root itself holding a manifest doesn't make everything under it a copy
+    await w("package.json", "{}");
+    assert.equal(await notMadeHere(report, "md", { inRepo: false, roots }), null);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

@@ -119,9 +119,13 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 1. 扩展名在上面的类型表里，大小在 1 B 到 500 MB 之间。
 2. 相对监控根目录的路径里，没有以 `.` 开头的目录，也没有这些目录：`node_modules`、`__pycache__`、`venv`、`dist`、`build`、`out`、`coverage`、`target`、`site-packages`、`playwright-report`、`test-results`、`frames`（视频渲染逐帧输出的图片，一次几千张）。
 3. 如果在 git 仓库里，`git ls-files --error-unmatch` 判定它没被跟踪。
-4. 文件写完 5 秒内不再变化，才算写完了。
-5. `sha256` 和索引里记录的不一样，才算有新内容。内容没变就不上传。
-6. 文件的 mtime 不早于 watcher 安装时间，或者是 `backfill` 指定的起始时间。watcher 重启后，会补上停机期间新产生的文件。
+4. 不是下载或拷贝来的材料：
+   - 不是从网站存下来的网页：网页里写了自己的网址（`<link rel="canonical">` 或 `og:url`），又从网站根目录加载样式、脚本或图片（`/_next/static/…`）。这些资源没有一起下载，归档后也显示不出原样。
+   - 不在 git 仓库外的项目副本里：从文件所在目录往上找，直到监控根目录（不含根目录本身），哪一层有 `package.json`、`pyproject.toml`、`setup.py`、`go.mod`、`Cargo.toml` 或 `pom.xml`，就算解压或拷贝来的源码。
+   - `artifacts upload` 不受这一条限制。
+5. 文件写完 5 秒内不再变化，才算写完了。
+6. `sha256` 和索引里记录的不一样，才算有新内容。内容没变就不上传。
+7. 文件的 mtime 不早于 watcher 安装时间，或者是 `backfill` 指定的起始时间。watcher 重启后，会补上停机期间新产生的文件。
 
 ## 找到触发产物的需求
 
@@ -171,10 +175,15 @@ pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc �
 - 产物内容不可信，因为 `/tmp` 里可能有下载来的文件，所以产物里的脚本不能以本站身份运行。
   - html、htm、svg 和渲染后的 md 都带 `Content-Security-Policy: sandbox allow-scripts allow-popups allow-forms allow-modals`，预览 iframe 也加 `sandbox`。
   - 沙箱里的页面加载同目录的相对图片时算跨站请求，所以 cookie 用 `SameSite=None`。因此任何 GET 路由都不能改状态。
-- `GET /api/search?q=&machine=&project=&type=&offset=&limit=`：返回命中的条目（不含 `excerpt`）和各筛选项的计数。`index/*.json` 按 ETag 缓存。
+- `GET /api/search?q=&machine=&project=&type=&offset=&limit=`：返回命中的条目（`excerpt` 只带前 400 字，给卡片封面用）和各筛选项的计数。`index/*.json` 按 ETag 缓存。
   - 搜索规则：按空格拆成多个词，每个词都要在某个字段里出现（不区分大小写，按子串匹配，中文也能搜）。
   - 排序：标题或文件名命中的排前面，其次是描述和标签命中的，同一档里新的在前。
-- `GET /view/<key>`：标题、描述、需求原话、元数据、历史版本列表，下面是预览区。
+- `GET /`：列表页。顶部一句话标题，下面是深色的类型方块（带数量，点一下按类型筛选），再下面是机器、项目筛选和搜索框，然后是三栏卡片。没有筛选和搜索时，第一张卡横跨两栏。
+  - 卡片从上到下：类型 · 时间 · 项目或机器、封面、标题、描述、需求原话（一行）、派生步骤的错误。
+  - 封面：图片和视频直接显示；md 和 html 显示 `excerpt` 的开头，像一页纸；pdf 和 office 显示扩展名和文件名。
+- `GET /static/…`：字体和 logo，不用登录，带 `Access-Control-Allow-Origin: *`，沙箱里的 md 页面也能用这些字体。
+- 外观用 MingfeiQ brand 的颜色和字体（`skills/brand/tokens/tokens.json`）：Space Grotesk、Inter 和 JetBrains Mono 只取拉丁字符子集，转成 woff2 放在 `web/static/fonts/`；中文用系统字体。
+- `GET /view/<key>`：标题、描述、下载按钮和标签；下面左边是预览区，右边一栏依次是需求原话、补充说明、详情、历史版本。
   - md：iframe 打开 `/files/<key>?render=md`，在沙箱里渲染。
   - html、pdf：iframe 打开 `/files/<key>`。
   - office 文件：iframe 打开 PDF 预览；没有预览就只给下载链接。
@@ -190,7 +199,7 @@ pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc �
 | `artifacts install [--machine 名字] [--root 目录]… [--region] [--stack]` | 每台机器跑一次。把运行文件装到 `~/.local/share/artifacts`，写 `~/.config/artifacts/config.json`，装后台服务，建 `~/.local/bin/artifacts`。检查能不能访问 stack，访问不了就给出挂哪个 policy 的指引 |
 | `artifacts status` | 服务状态、配置、访问地址、本机已归档的数量 |
 | `artifacts backfill [--days 30] [--yes]` | 不加 `--yes` 只列数量和总大小，加了才上传 |
-| `artifacts upload <文件>…` | 手动上传，规则同上，但跳过 mtime 检查 |
+| `artifacts upload <文件>…` | 手动上传，规则同上，但跳过 mtime 检查和第 4 条 |
 | `artifacts note <文件> <文字>` | 给已经归档的文件补一段说明，会被搜索 |
 | `artifacts search <关键词> [--project] [--machine] [--type] [--json]` | 搜索所有机器的产物，打印预览链接 |
 | `artifacts url <文件>` | 打印这个文件的预览链接 |

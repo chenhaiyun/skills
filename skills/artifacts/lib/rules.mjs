@@ -31,6 +31,111 @@ export function isIgnoredDirName(name) {
   return name.startsWith(".") || IGNORED_DIRS.has(name);
 }
 
+// A directory holding one of these, outside any git repository, is a copied or unpacked source tree
+// (a repo extracted into /tmp, say). Its hundreds of docs and images are inputs, not something an agent made.
+export const PROJECT_MANIFESTS = ["package.json", "pyproject.toml", "setup.py", "go.mod", "Cargo.toml", "pom.xml"];
+
+// A web page saved from a site: it names its address on the web (canonical link or og:url), and loads
+// styles, scripts or images from the site's root ("/_next/static/…"). Those were never downloaded, so it
+// can't be shown as it looked. Comments and inline script bodies don't count: a starter template can carry
+// a commented-out canonical link.
+const ATTR = /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
+const LOADING_RELS = /\b(?:stylesheet|preload|modulepreload)\b/i;
+const WEB_URL = /^https?:\/\//i;
+const fromRoot = (url) => typeof url === "string" && url.startsWith("/") && !url.startsWith("//");
+
+function attrs(tag) {
+  const a = {};
+  for (const m of tag.matchAll(ATTR)) a[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4];
+  return a;
+}
+
+// Longer than this is no real <link>/<meta>/<script>/<img> tag; skipping it keeps attrs() cheap.
+const MAX_TAG = 4096;
+
+/**
+ * Whether html text is a page saved from a website (see above). One indexOf scan over the text: archived
+ * files are untrusted, and a regex over unclosed comments or tags would take quadratic time.
+ */
+export function isSavedWebPage(html) {
+  const lower = html.replace(/[A-Z]+/g, (s) => s.toLowerCase()); // ASCII only, so offsets match html
+  let address = false;
+  let rooted = false;
+  for (let i = lower.indexOf("<"); i !== -1 && !(address && rooted); i = lower.indexOf("<", i + 1)) {
+    if (lower.startsWith("<!--", i)) {
+      const close = lower.indexOf("-->", i + 4);
+      if (close === -1) break;
+      i = close + 2;
+      continue;
+    }
+    const m = /^<(link|meta|script|img)\b/.exec(lower.slice(i, i + 8));
+    if (!m) continue;
+    const end = lower.indexOf(">", i);
+    if (end === -1) break;
+    if (end - i <= MAX_TAG) {
+      const a = attrs(html.slice(i, end + 1));
+      const n = m[1];
+      if (n === "link" && /\bcanonical\b/i.test(a.rel ?? "") && WEB_URL.test(a.href ?? "")) address = true;
+      if (n === "meta" && (a.property ?? "").toLowerCase() === "og:url" && WEB_URL.test(a.content ?? "")) address = true;
+      if ((n === "script" || n === "img") && fromRoot(a.src)) rooted = true;
+      if (n === "link" && LOADING_RELS.test(a.rel ?? "") && fromRoot(a.href)) rooted = true;
+    }
+    i = end;
+    if (m[1] === "script") {
+      // tags written inside an inline script's code don't count
+      const close = lower.indexOf("</script", end);
+      if (close === -1) break;
+      i = close;
+    }
+  }
+  return address && rooted;
+}
+
+/** The nearest directory above absPath, below its watch root, that holds a project manifest; or null. */
+export async function projectCopyDir(absPath, roots = []) {
+  const top = roots.map((r) => r.path).filter((r) => absPath.startsWith(r.endsWith(path.sep) ? r : r + path.sep))
+    .sort((a, b) => b.length - a.length)[0] ?? path.parse(absPath).root;
+  for (let dir = path.dirname(absPath); dir !== top && dir.startsWith(top); dir = path.dirname(dir)) {
+    for (const m of PROJECT_MANIFESTS) {
+      try {
+        await fs.access(path.join(dir, m));
+        return dir;
+      } catch {
+        // not here
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Why a file is downloaded or copied material rather than an artifact, or null. inRepo: the file is
+ * inside a git repository, where a manifest is just the project's own.
+ */
+export async function notMadeHere(absPath, type, { inRepo, roots }) {
+  if (type === "html") {
+    let fh;
+    try {
+      fh = await fs.open(absPath);
+    } catch (e) {
+      // Gone, or another user's file in /tmp: the pipeline's own checks decide what to do with it.
+      if (["ENOENT", "EACCES", "EPERM", "EISDIR"].includes(e.code)) return null;
+      throw e;
+    }
+    try {
+      const { buffer, bytesRead } = await fh.read(Buffer.alloc(512 * 1024), 0, 512 * 1024, 0);
+      if (isSavedWebPage(buffer.toString("utf8", 0, bytesRead))) return "saved web page";
+    } finally {
+      await fh.close();
+    }
+  }
+  if (!inRepo) {
+    const dir = await projectCopyDir(absPath, roots);
+    if (dir) return `in a project copy outside git (${dir})`;
+  }
+  return null;
+}
+
 export function machineName(name) {
   const m = String(name).trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
   if (!m) throw new Error(`invalid machine name: ${JSON.stringify(name)}`);
