@@ -72,6 +72,13 @@ export class Pipeline {
     const prev = (await this.entries())[absPath];
     const mtime = new Date(st.mtimeMs).toISOString();
     if (prev && prev.size === st.size && prev.mtime === mtime) return "skip: unchanged";
+    // A file already archived keeps getting its new versions; only a new one has to be told first.
+    // Checked before git and the content rules: it is in memory, and most files on disk fail it.
+    const isNew = !prev && !force;
+    if (isNew) {
+      await this.ctx.told.refresh();
+      if (!this.ctx.told.has(absPath)) return NOT_TOLD;
+    }
 
     const git = await gitInfo(absPath);
     if (git.tracked) return "skip: tracked by git";
@@ -79,15 +86,13 @@ export class Pipeline {
     if (!force) {
       const why = await notMadeHere(absPath, kind.type, { inRepo: Boolean(git.repo), roots: this.ctx.roots });
       if (why) return `skip: ${why}`;
-      await this.ctx.told.refresh();
-      if (!this.ctx.told.has(absPath)) return NOT_TOLD;
     }
     const sha = await sha256(absPath);
     if (prev?.sha256 === sha) {
       await this.save(absPath, (e) => { e.mtime = mtime; });
       return "skip: same content";
     }
-    if (!force) {
+    if (isNew) {
       const twin = Object.values(await this.entries()).find((e) => e.sha256 === sha && e.path !== absPath);
       if (twin) return `skip: same content as ${twin.path}`;
     }

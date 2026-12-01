@@ -30,7 +30,7 @@ test("walk finds artifacts, honours depth, ignores dirs and old files", async ()
     await w("sub/node_modules/x.md");
     await w("sub/.cache/y.png");
     await w("video/render/frames/f_000001.png");
-    await w("claude-1000/bundled-skills/2.1.332/dataviz/SKILL.md");
+    await w(`claude-${process.getuid()}/bundled-skills/2.1.332/dataviz/SKILL.md`);
     await w("code.js");
     await w("empty.md", "");
     await w("old.pdf");

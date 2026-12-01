@@ -19,6 +19,8 @@ test("pathsIn: absolute, ~/, relative, Markdown links, line numbers, glued Chine
   assert.ok(got("写到/tmp/a/x.png里").includes("/tmp/a/x.png"));
   assert.deepEqual(got("在 ~/notes/plan.md 和 docs/spec.md"), ["/home/u/notes/plan.md", "/work/demo/docs/spec.md"]);
   assert.deepEqual(got("file:///tmp/f.pdf#page=2"), ["/tmp/f.pdf"]);
+  assert.deepEqual(got("file:///tmp/my%20report.html"), ["/tmp/my report.html"]);
+  assert.deepEqual(got("Saved to /tmp/a/report.html!"), ["/tmp/a/report.html"]);
   assert.deepEqual(got("打开 https://example.com/a/b.html 看"), []);
   assert.deepEqual(got("目录 /tmp/shots/ 下"), ["/tmp/shots"]);
   assert.deepEqual(got("plain words only"), []);
@@ -46,15 +48,27 @@ test("Told: replies and file-writing tools count; tool calls that only read don'
       cx("response_item", { type: "custom_tool_call", name: "apply_patch", input: "*** Begin Patch\n*** Add File: docs/plan.md\n+x\n*** End Patch\n" }, now - 8e3),
       cx("response_item", { type: "function_call", name: "exec_command", arguments: JSON.stringify({ cmd: "convert a.png /work/cx/b.png" }) }, now - 7e3),
       cx("response_item", { type: "message", role: "assistant", content: [{ type: "output_text", text: "幻灯片在 deck/final.pptx" }] }, now - 6e3),
+      // apply_patch through a shell command
+      cx("response_item", { type: "function_call", name: "shell", arguments: JSON.stringify({ command: ["apply_patch", "*** Begin Patch\n*** Update File: notes/log.md\n+y\n*** End Patch\n"], workdir: "/work/cx2" }) }, now - 5e3),
     ]));
     // an old session file is outside the window
     const old = path.join(home, ".claude/projects/-work-demo/old.jsonl");
     await fs.writeFile(old, jsonl([say("/tmp/old/report.md", now - 3 * 86400e3)]));
     await fs.utimes(old, new Date(now - 3 * 86400e3), new Date(now - 3 * 86400e3));
 
-    const told = new Told({ home });
+    // an unreadable log is logged and skipped, the others are still read
+    const bad = path.join(home, ".claude/projects/-work-demo/bad.jsonl");
+    await fs.writeFile(bad, jsonl([say("/tmp/bad/x.md", now)]));
+    if (process.getuid?.() !== 0) await fs.chmod(bad, 0o000);
+    const errors = [];
+    const told = new Told({ home, log: (m) => errors.push(m) });
+    // a refresh started while one runs waits for it
+    const first = told.refresh();
     await told.refresh();
-    const yes = ["/work/demo/out/report.html", "/tmp/proto/compare.html", "/tmp/shots/a.png", "/tmp/viz/chart.html", "/work/cx/docs/plan.md", "/work/cx/deck/final.pptx"];
+    assert.ok(told.has("/work/demo/out/report.html"));
+    await first;
+    if (process.getuid?.() !== 0) assert.equal(errors.length, 1);
+    const yes = ["/work/demo/out/report.html", "/tmp/proto/compare.html", "/tmp/shots/a.png", "/tmp/viz/chart.html", "/work/cx/docs/plan.md", "/work/cx/deck/final.pptx", "/work/cx2/notes/log.md"];
     const no = ["/tmp/debug/s1.png", "/tmp/r/notes.md", "/work/cx/b.png", "/tmp/shots/sub/a.png", "/tmp/x.png", path.join(home, "a.md"), "/tmp/old/report.md"];
     for (const p of yes) assert.ok(told.has(p), p);
     for (const p of no) assert.ok(!told.has(p), p);

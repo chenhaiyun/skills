@@ -27,11 +27,12 @@ export function classify(file) {
   return type ? { ext, type } : null;
 }
 
-// Claude Code's scratch directory, /tmp/claude-<uid>: its bundled skills and task output, nothing an agent made
-const CLAUDE_TMP = /^claude-\d+$/;
+// Claude Code's scratch directory, /tmp/claude-<uid>: its bundled skills and task output, nothing an agent made.
+// Our own uid only, so an eval's "claude-4" output folder still counts.
+const CLAUDE_TMP = `claude-${process.getuid?.() ?? ""}`;
 
 export function isIgnoredDirName(name) {
-  return name.startsWith(".") || IGNORED_DIRS.has(name) || CLAUDE_TMP.test(name);
+  return name.startsWith(".") || IGNORED_DIRS.has(name) || name === CLAUDE_TMP;
 }
 
 // A directory holding one of these, outside any git repository, is a copied or unpacked source tree

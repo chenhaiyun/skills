@@ -13,6 +13,8 @@ const CLAUDE_WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"
 // T3 Code tools that show the user something: their arguments count as a reply
 const SHOW_TOOL = /(?:^|__)(?:send_to_user|html_preview)$/;
 const PATCH_FILE = /^\*\*\* (?:Add File|Update File|Move to): (.+)$/gm;
+// Codex can apply a patch through its apply_patch tool or a shell command; either way the text has this
+const PATCH_START = "*** Begin Patch";
 // Path-ish words: split on whitespace, quotes, brackets, Markdown and CJK punctuation
 const WORD = /[^\s'"`()[\]{}<>|,;*，。、；：！？（）「」【】《》]+/g;
 const NON_ASCII_EDGE = /^[^\x00-\x7f]+|[^\x00-\x7f]+$/g;
@@ -25,10 +27,16 @@ const NON_ASCII_EDGE = /^[^\x00-\x7f]+|[^\x00-\x7f]+$/g;
 export function pathsIn(text, cwd, home) {
   const out = [];
   for (let w of text.match(WORD) ?? []) {
-    if (w.startsWith("file://")) w = w.slice(7);
+    if (w.startsWith("file://")) {
+      try {
+        w = decodeURIComponent(w.slice(7));
+      } catch {
+        w = w.slice(7);
+      }
+    }
     if (w.includes("://")) continue;
     for (const v of new Set([w, w.replace(NON_ASCII_EDGE, "")])) {
-      const p = resolveWord(v.replace(/#.*$/, "").replace(/(?::\d+)+$/, "").replace(/[.:]+$/, ""), cwd, home);
+      const p = resolveWord(v.replace(/#.*$/, "").replace(/(?::\d+)+$/, "").replace(/[.:!?]+$/, ""), cwd, home);
       if (p) out.push(p);
     }
   }
@@ -68,8 +76,8 @@ function patchPaths(patch, cwd, home) {
  * appended since the last one. A path counts for maxAgeMs after the last time it was told.
  */
 export class Told {
-  constructor({ home = os.homedir(), maxAgeMs = 24 * 3600e3, now = () => Date.now(), minRefreshMs = 10_000 } = {}) {
-    Object.assign(this, { home, maxAgeMs, now, minRefreshMs });
+  constructor({ home = os.homedir(), maxAgeMs = 24 * 3600e3, now = () => Date.now(), minRefreshMs = 10_000, log = () => {} } = {}) {
+    Object.assign(this, { home, maxAgeMs, now, minRefreshMs, log });
     this.paths = new Map(); // abs path -> ms last told
     this.logs = new Map(); // session file -> {offset, cwd}
     this.lastRefresh = -Infinity;
@@ -84,11 +92,12 @@ export class Told {
     const cutoff = this.now() - this.maxAgeMs;
     const dir = path.dirname(absPath);
     const told = (p) => (this.paths.get(p) ?? -Infinity) >= cutoff;
-    return told(absPath) || (![path.parse(dir).root, this.home, os.tmpdir()].includes(dir) && told(dir));
+    return told(absPath) || (![path.parse(dir).root, this.home, os.tmpdir(), "/tmp"].includes(dir) && told(dir));
   }
 
   /** Read new session log lines; at most once per minRefreshMs unless forced. */
   refresh({ force = false } = {}) {
+    if (this.refreshing) return this.refreshing; // callers wait for the read in progress
     if (!force && this.now() - this.lastRefresh < this.minRefreshMs) return Promise.resolve();
     this.refreshing ??= this.#refresh().finally(() => {
       this.refreshing = null;
@@ -103,7 +112,13 @@ export class Told {
     const live = new Set(files.map((f) => f.file));
     for (const f of this.logs.keys()) if (!live.has(f)) this.logs.delete(f);
     for (const [p, t] of this.paths) if (t < cutoff) this.paths.delete(p);
-    for (const f of files) await this.#read(f);
+    for (const f of files) {
+      try {
+        await this.#read(f);
+      } catch (e) {
+        this.log(`reading ${f.file}: ${e.message}`); // one unreadable log mustn't stop the rest
+      }
+    }
   }
 
   async #read({ file, agent }) {
@@ -160,10 +175,11 @@ export class Told {
       if (o.type !== "response_item") return;
       if (p.type === "message" && p.role === "assistant" && Array.isArray(p.content)) {
         for (const b of p.content) if (b?.type === "output_text" && typeof b.text === "string") this.#add(pathsIn(b.text, state.cwd, home), t);
-      } else if ((p.type === "custom_tool_call" || p.type === "function_call") && p.name === "apply_patch") {
+      } else if (p.type === "custom_tool_call" || p.type === "function_call" || p.type === "local_shell_call") {
         const args = typeof p.arguments === "string" ? parse(p.arguments) ?? p.arguments : p.arguments;
-        const cwd = typeof args?.workdir === "string" ? args.workdir : state.cwd;
-        for (const s of strings([p.input, args])) this.#add(patchPaths(s, cwd, home), t);
+        const wd = args?.workdir ?? p.action?.working_directory;
+        const cwd = typeof wd === "string" ? wd : state.cwd;
+        for (const s of strings([p.input, args, p.action])) if (s.includes(PATCH_START)) this.#add(patchPaths(s, cwd, home), t);
       }
       return;
     }

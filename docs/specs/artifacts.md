@@ -118,26 +118,26 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 一个文件同时满足下面几条才会上传：
 
 1. 扩展名在上面的类型表里，大小在 1 B 到 500 MB 之间。
-2. 相对监控根目录的路径里，没有以 `.` 开头的目录，也没有这些目录：`node_modules`、`__pycache__`、`venv`、`dist`、`build`、`out`、`coverage`、`target`、`site-packages`、`playwright-report`、`test-results`、`frames`（视频渲染逐帧输出的图片，一次几千张），以及 `claude-<数字>`（Claude Code 的临时目录 `/tmp/claude-<uid>`，里面是它自带的 skill 等文件）。
+2. 相对监控根目录的路径里，没有以 `.` 开头的目录，也没有这些目录：`node_modules`、`__pycache__`、`venv`、`dist`、`build`、`out`、`coverage`、`target`、`site-packages`、`playwright-report`、`test-results`、`frames`（视频渲染逐帧输出的图片，一次几千张），以及 `claude-<本机用户的 uid>`（Claude Code 的临时目录 `/tmp/claude-<uid>`，里面是它自带的 skill 等文件）。
    - 内容规则认不出一张图片是下载的还是生成的，所以靠约定在源头分开：agent 把下载或抓取的资料放进以 `.` 开头的目录（比如 `.ref/`），这一条就会跳过它们。约定写在 SKILL.md 里，也写在每台机器的 `~/.claude/CLAUDE.md` 和 `~/.codex/AGENTS.md` 里（手工添加，不随 `artifacts install` 带过去）。
 3. 如果在 git 仓库里，`git ls-files --error-unmatch` 判定它没被跟踪。
 4. 不是下载或拷贝来的材料：
    - 不是从网站存下来的网页：网页里写了自己的网址（`<link rel="canonical">` 或 `og:url`），又从网站根目录加载样式、脚本或图片（`/_next/static/…`）。这些资源没有一起下载，归档后也显示不出原样。
    - 不在 git 仓库外的项目副本里：从文件所在目录往上找，直到监控根目录（不含根目录本身），哪一层有 `package.json`、`pyproject.toml`、`setup.py`、`go.mod`、`Cargo.toml`、`pom.xml` 或 `SKILL.md`，就算解压或拷贝来的源码。`SKILL.md` 认的是拷贝出来的 skill 文件夹，比如为了评审把 brand skill 整个拷到 `/tmp`。
    - `artifacts upload` 不受第 2 条和这一条限制。
-5. agent 跟用户提过它，见下面的“哪些算提过”。还没提过的文件先记着，每分钟重新查一次，文件 mtime 过了 24 小时还没提过就放弃。`artifacts upload` 不受这一条限制。
+5. 新文件要 agent 跟用户提过，见下面的“哪些算提过”。还没提过的文件先记着，每分钟重新查一次，文件 mtime 过了 24 小时还没提过就放弃。已经归档过的文件不用再提，改了内容照常收新版本。`artifacts upload` 不受这一条限制。
 6. 文件写完 5 秒内不再变化，才算写完了。
-7. `sha256` 和索引里记录的不一样，才算有新内容。内容没变就不上传。本机索引里已经有另一个路径的内容和它完全一样，也不上传，比如同一个报告在三个目录各拷了一份。`artifacts upload` 不受后一半限制。
-8. 文件的 mtime 不早于 watcher 安装时间，或者是 `backfill` 指定的起始时间。watcher 重启后，会补上停机期间新产生的文件。
+7. `sha256` 和索引里记录的不一样，才算有新内容。内容没变就不上传。新文件的内容和本机索引里另一个路径完全一样，也不上传，比如同一个报告在三个目录各拷了一份。`artifacts upload` 不受后一半限制。
+8. 文件的 mtime 不早于 watcher 安装时间，或者是 `backfill` 指定的起始时间。watcher 重启后，会补上停机期间新产生、提过的文件。
 
 ## 哪些算提过
 
-看本机最近 24 小时内改过的会话文件（`backfill` 看 `--days` 天内的），位置和下面“找到触发产物的需求”一样。下面任意一条成立，就算 agent 跟用户提过这个文件：
+看本机最近 24 小时内改过的会话文件，位置和下面“找到触发产物的需求”一样。watcher 停过一阵的话，启动时往回看到上次上传的时候；`backfill` 看 `--days` 天内的。下面任意一条成立，就算 agent 跟用户提过这个文件：
 
-- agent 回复用户的文字里出现了它的路径，或它所在目录的路径（只算正好那一层，上一层不算）。Claude Code 取 assistant 消息里的 text，Codex 取 assistant 的 `output_text`。T3 Code 的 `send_to_user` 和 `html_preview` 工具的参数也算回复。
-- agent 用写文件的工具直接写了它：Claude Code 的 Write、Edit、MultiEdit、NotebookEdit，Codex 的 apply_patch（`*** Add File:`、`*** Update File:`、`*** Move to:`）。
+- agent 回复用户的文字里出现了它的路径，或它所在目录的路径（只算正好那一层，上一层不算；`/`、`~`、`/tmp` 这三个目录不算）。Claude Code 取 assistant 消息里的 text，Codex 取 assistant 的 `output_text`。T3 Code 的 `send_to_user` 和 `html_preview` 工具的参数也算回复。
+- agent 用写文件的工具直接写了它：Claude Code 的 Write、Edit、MultiEdit、NotebookEdit，Codex 的补丁（`*** Add File:`、`*** Update File:`、`*** Move to:`），不管是 apply_patch 工具还是 shell 命令打的。
 
-路径可以是绝对路径、`~/` 路径，或按会话 cwd 解析的相对路径。去掉结尾的 `:行号`、`#锚点` 和标点；路径前后紧贴的中文也去掉，比如“写到/tmp/a/report.html里”。
+路径可以是绝对路径、`~/` 路径，或按会话 cwd 解析的相对路径。`file://` 链接按 URL 解码；去掉结尾的 `:行号`、`#锚点` 和 `.:!?`；路径前后紧贴的中文也去掉，比如“写到/tmp/a/report.html里”。
 
 这条规则会漏掉脚本批量生成、回复里只提了上一层目录的文件，比如 `i18n/en/labs/*.html` 翻译页。漏掉的用 `artifacts upload` 手动补。
 
