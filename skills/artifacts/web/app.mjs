@@ -202,6 +202,7 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
     if (req.method === 'POST' && req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) {
       return send(res, 403, 'Forbidden');
     }
+    if (path === '/favicon.ico') return send(res, 204, '', { 'Cache-Control': 'max-age=86400' }); // browsers ask on every page
     if (path === '/login') return login(req, res, url);
     if (path === '/logout' && req.method === 'POST') return send(res, 303, '', { Location: '/login', 'Set-Cookie': clearCookie });
 

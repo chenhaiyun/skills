@@ -232,6 +232,7 @@ describe('app', () => {
     assert.equal(api.status, 401);
     assert.deepEqual(await api.json(), { error: 'unauthorized' });
     assert.equal((await fetch(base + '/files/files/devbox/tmp/a.md', { redirect: 'manual' })).status, 302);
+    assert.equal((await fetch(base + '/favicon.ico', { redirect: 'manual' })).status, 204);
   });
 
   test('login: wrong password 401, right password sets the cookie and redirects to next', async () => {
