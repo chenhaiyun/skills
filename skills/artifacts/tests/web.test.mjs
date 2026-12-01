@@ -160,6 +160,40 @@ describe('pages', () => {
     assert.ok(!bigMd.includes('<iframe') && bigMd.includes('文件太大'));
   });
 
+  test('viewPage offers full screen only when the stage shows the file', () => {
+    const full = (entry, opts = {}) => viewPage({ entry: { ...base, ...entry }, ...opts });
+    for (const type of ['html', 'md', 'pdf', 'image', 'video']) {
+      const page = full({ type });
+      assert.ok(page.includes('data-full hidden>') && page.includes('requestFullscreen'), type);
+      const script = page.match(/<script>(\{const b=[^<]*)<\/script>/)[1];
+      assert.doesNotThrow(() => new Function(script));
+    }
+    for (const page of [full({ type: 'office', preview: null }), full({ type: 'md' }, { markdownTooLarge: true }), full({ type: 'other' })]) {
+      assert.ok(!page.includes('data-full') && !page.includes('requestFullscreen'));
+    }
+    assert.ok(full({ type: 'office', preview: 'previews/m/a.pptx.pdf' }).includes('data-full'));
+  });
+
+  test('the full-screen button shows only where the browser can go full screen, and focuses the preview', async () => {
+    const script = viewPage({ entry: { ...base, type: 'video' } }).match(/<script>(\{const b=[^<]*)<\/script>/)[1];
+    const run = (fullscreenEnabled) => {
+      const focused = [];
+      const media = { focus: () => focused.push('video') };
+      const stage = { requestFullscreen: async () => {}, querySelector: (sel) => (sel === 'iframe,video' ? media : null) };
+      const button = { hidden: true, onclick: null };
+      const document = { fullscreenEnabled, querySelector: (sel) => (sel === '[data-full]' ? button : sel === '.stage' ? stage : null) };
+      new Function('document', script)(document);
+      return { button, focused };
+    };
+    const off = run(false);
+    assert.ok(off.button.hidden && !off.button.onclick);
+    const on = run(true);
+    assert.ok(!on.button.hidden);
+    on.button.onclick();
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(on.focused, ['video']);
+  });
+
   test('viewPage numbers versions oldest = 1 and never shows version ids as text', () => {
     const versions = [
       { versionId: 'v3id', lastModified: '2026-11-03T00:00:00.000Z', size: 3 },
