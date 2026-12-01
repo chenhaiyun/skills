@@ -45,13 +45,11 @@ export function rank(entry, terms) {
   return best;
 }
 
-export const EXCERPT_CHARS = 400;
-
 const time = (s) => (s ? Date.parse(s) || 0 : 0);
 
 /**
  * Search entries. Every term of `q` must hit some field (case-insensitive substring).
- * Sorted by rank tier, then newer mtime first. Items carry only the first EXCERPT_CHARS of `excerpt`.
+ * Sorted by rank tier, then newer mtime first. Items leave out `excerpt`: it is only searched, never shown.
  * Each facet counts the q-matched entries that pass the other two filters (null values are not counted).
  */
 export function search(entries, { q = '', machine = '', project = '', type = '', offset = 0, limit = 50 } = {}) {
@@ -76,8 +74,6 @@ export function search(entries, { q = '', machine = '', project = '', type = '',
   const matched = hits.filter(({ entry }) => passes(entry, null));
   matched.sort((a, b) => a.tier - b.tier || time(b.entry.mtime) - time(a.entry.mtime));
   const start = Math.max(0, offset | 0);
-  // The excerpt only feeds the page-like cover of a card, so the start of it is enough.
-  const items = matched.slice(start, start + Math.max(0, limit | 0)).map(({ entry }) =>
-    entry.excerpt ? { ...entry, excerpt: Array.from(entry.excerpt).slice(0, EXCERPT_CHARS).join('') } : entry);
+  const items = matched.slice(start, start + Math.max(0, limit | 0)).map(({ entry: { excerpt, ...item } }) => item);
   return { total: matched.length, items, facets };
 }

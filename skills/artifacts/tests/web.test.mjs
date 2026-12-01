@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { after, before, describe, test } from 'node:test';
 import { createApp, NotFound, PAGE_CSP } from '../web/app.mjs';
 import { COOKIE, hashPassword, parseCookies, safeNext, sessionKey, signSession, verifyPassword, verifySession } from '../web/auth.mjs';
-import { listPage, loginPage, viewPage } from '../web/pages.mjs';
+import { coverFrame, listPage, loginPage, viewPage } from '../web/pages.mjs';
 import { contentType, fileUrl, formatSize, isActive, isVideo, keyPath, markdownUrl, relTime, safeKey, SANDBOX_CSP } from '../web/util.mjs';
 
 const SANDBOX_ATTR = 'sandbox="allow-scripts allow-popups allow-forms allow-modals"';
@@ -133,6 +133,17 @@ describe('pages', () => {
   test('the list page script embeds no unescaped markup', () => {
     const script = listPage().split('<script>')[1].split('</script>')[0];
     assert.ok(!script.includes('<!--') && !/<\/script/i.test(script));
+    assert.doesNotThrow(() => new Function(script), 'the script parses');
+  });
+
+  test('list covers frame html with scripts only, md with none, and nothing over 2 MB', () => {
+    const it = { key: 'files/m/tmp/a b.html', type: 'html', size: 1000 };
+    assert.deepEqual(coverFrame(it), { src: '/files/files/m/tmp/a%20b.html', sandbox: 'allow-scripts', width: 1280 });
+    assert.deepEqual(coverFrame({ ...it, key: 'files/m/n.md', type: 'md' }), { src: '/files/files/m/n.md?render=md', sandbox: '', width: 960 });
+    assert.equal(coverFrame({ ...it, size: 2 * 1024 * 1024 + 1 }), null);
+    assert.equal(coverFrame({ ...it, type: 'md', size: 2 * 1024 * 1024 + 1 }), null);
+    assert.equal(coverFrame({ ...it, type: 'pdf' }), null);
+    assert.match(listPage(), /const RENDER_MAX=2097152;/);
   });
 
   test('viewPage previews each type', () => {
@@ -170,6 +181,8 @@ describe('app', () => {
     ['files/devbox/tmp/site/a.html', { versions: [{ versionId: 'h1', lastModified: '2026-11-01T00:00:00.000Z', body: '<p>hi</p>' }] }],
     ['files/devbox/tmp/site/chart.svg', { versions: [{ versionId: 's1', lastModified: '2026-11-01T00:00:00.000Z', body: '<svg><script>alert(1)</script></svg>' }] }],
     ['files/devbox/tmp/site/chart.png', { versions: [{ versionId: 'p1', lastModified: '2026-11-01T00:00:00.000Z', body: 'PNG' }] }],
+    ['files/devbox/tmp/fm.md', { versions: [{ versionId: 'f1', lastModified: '2026-11-01T00:00:00.000Z', body: '---\ntitle: 标题\ntags: [a]\n---\n# 正文\n\n---\n\n后面' }] }],
+    ['files/devbox/tmp/rule.md', { versions: [{ versionId: 'r1', lastModified: '2026-11-01T00:00:00.000Z', body: '---\n\n# 报告\n\n引言\n\n---\n\n## 二' }] }],
     ['files/devbox/tmp/evil.md', { versions: [{ versionId: 'e1', lastModified: '2026-11-01T00:00:00.000Z', body: '# Evil\n<script>fetch("/api/search")</script>' }] }],
     ['files/devbox/tmp/huge.md', { versions: [{ versionId: 'g1', lastModified: '2026-11-01T00:00:00.000Z', body: '#', size: 3 * 1024 * 1024 }] }],
     ['files/devbox/tmp/big.pdf', { versions: [{ versionId: 'b1', lastModified: '2026-11-01T00:00:00.000Z', body: 'x', size: 11 * 1024 * 1024 }] }],
@@ -223,6 +236,42 @@ describe('app', () => {
   });
 
   const get = (path, headers = {}) => fetch(base + path, { redirect: 'manual', headers: { cookie, ...headers } });
+
+  // A list page drops cover frames as they scroll away, so browsers cancel /files requests all the time.
+  // An S3 body left open keeps its pooled socket, and after 50 of them every S3 call waits forever.
+  test('a client that goes away releases the S3 body, before or during the copy', async () => {
+    const bodies = [];
+    const slow = {
+      ...store,
+      head: async () => ({ size: 10 }),
+      get: async (key) => {
+        const body = new Readable({ read() {} });
+        bodies.push(body);
+        if (key.endsWith('during.html')) body.push('<p>');
+        else await new Promise((r) => setTimeout(r, 100));
+        return { body, size: 10 };
+      },
+    };
+    const { base: b, cookie: c } = await start({ store: slow });
+    const logged = [];
+    const { error } = console;
+    console.error = (...args) => logged.push(args.join(' '));
+    try {
+      for (const name of ['before.html', 'during.html']) {
+        const ac = new AbortController();
+        const r = fetch(`${b}/files/files/devbox/tmp/${name}`, { headers: { cookie: c }, signal: ac.signal });
+        if (name === 'during.html') await r;
+        else await new Promise((res) => setTimeout(res, 30));
+        ac.abort();
+        await r.catch(() => {});
+      }
+      await new Promise((res) => setTimeout(res, 250));
+    } finally {
+      console.error = error;
+    }
+    assert.deepEqual(bodies.map((x) => x.destroyed), [true, true]);
+    assert.deepEqual(logged, [], 'a browser leaving is not logged as a failure');
+  });
 
   test('unauthenticated: pages redirect to /login, api answers 401', async () => {
     const page = await fetch(base + '/view/files/devbox/tmp/a.md?v=v1', { redirect: 'manual' });
@@ -302,7 +351,7 @@ describe('app', () => {
     const data = await r.json();
     assert.equal(data.total, 1);
     assert.equal(data.items[0].key, 'files/devbox/tmp/a.md');
-    assert.ok(data.items[0].excerpt.length <= 400);
+    assert.equal('excerpt' in data.items[0], false);
     const all = await (await get('/api/search?machine=mac&limit=abc')).json();
     assert.equal(all.total, 1);
     assert.deepEqual(all.facets.machine, { devbox: 4, mac: 1 });
@@ -323,6 +372,10 @@ describe('app', () => {
     assert.equal(rendered.headers.get('content-security-policy'), SANDBOX_CSP);
     assert.equal(rendered.headers.get('x-content-type-options'), 'nosniff');
     assert.match(await rendered.text(), /<h1>旧标题<\/h1>/);
+    const fm = await (await get('/files/files/devbox/tmp/fm.md?render=md')).text();
+    assert.ok(fm.includes('<h1>正文</h1>') && !fm.includes('title:') && fm.includes('后面'), 'front matter is dropped, a later --- is not');
+    const rule = await (await get('/files/files/devbox/tmp/rule.md?render=md')).text();
+    assert.ok(rule.includes('<h1>报告</h1>') && rule.includes('引言'), 'an md opening with a --- rule keeps its first section');
 
     assert.equal((await get('/view/files/devbox/tmp/a.md?v=nope')).status, 404);
     assert.equal((await get('/view/files/devbox/nothere.md')).status, 404);

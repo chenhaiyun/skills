@@ -66,6 +66,9 @@ export function safeKey(rawTail, prefixes = ['files/', 'previews/']) {
 export const keyPath = (key) => key.split('/').map(encodeURIComponent).join('/');
 
 export const fileUrl = (key, versionId) => `/files/${keyPath(key)}${versionId ? `?v=${encodeURIComponent(versionId)}` : ''}`;
+/** Bigger md files are not rendered, and bigger md or html files get the extension cover in the list instead of a framed page. */
+export const RENDER_MAX = 2 * 1024 * 1024;
+
 /** The md file rendered as a standalone sandboxed html page; sits next to the md so its relative links resolve. */
 export const markdownUrl = (key, versionId) => `/files/${keyPath(key)}?render=md${versionId ? `&v=${encodeURIComponent(versionId)}` : ''}`;
 export const viewUrl = (key, versionId) => `/view/${keyPath(key)}${versionId ? `?v=${encodeURIComponent(versionId)}` : ''}`;

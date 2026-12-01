@@ -4,9 +4,8 @@ import { pipeline } from 'node:stream/promises';
 import { mergeIndexes, search } from '../lib/search.mjs';
 import { clearCookie, COOKIE, parseCookies, safeNext, sessionCookie, sessionKey, signSession, verifyPassword, verifySession } from './auth.mjs';
 import { listPage, loginPage, markdownPage, notFoundPage, viewPage } from './pages.mjs';
-import { contentType, isActive, isMarkdown, isVideo, LARGE_BYTES, safeKey, SANDBOX_CSP } from './util.mjs';
+import { contentType, isActive, isMarkdown, isVideo, LARGE_BYTES, RENDER_MAX, safeKey, SANDBOX_CSP } from './util.mjs';
 
-const MD_RENDER_MAX = 2 * 1024 * 1024;
 const PRESIGN_SECONDS = 300;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 10;
@@ -64,6 +63,10 @@ async function readBody(req, max = 16 * 1024) {
   }
   return Buffer.concat(chunks).toString('utf8');
 }
+
+// YAML front matter at the top of an md is metadata, not text: GitHub doesn't render it either.
+// Its first line must look like `key:`, so an md that opens with a --- rule keeps its first section.
+const FRONT_MATTER = /^\uFEFF?---\r?\n(?=[\w"'-][^\r\n]*:)[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
 
 async function streamToString(body) {
   const chunks = [];
@@ -154,7 +157,7 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
     let markdownTooLarge = false;
     if (entry.type === 'md') {
       try {
-        markdownTooLarge = (await store.head(k, v)).size > MD_RENDER_MAX;
+        markdownTooLarge = (await store.head(k, v)).size > RENDER_MAX;
       } catch (err) {
         if (err instanceof NotFound) return html(res, 404, notFoundPage('这个产物不在归档里'));
         throw err;
@@ -166,11 +169,11 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
   /** `/files/<md>?render=md`: the md as a standalone html page, sandboxed like an archived html. */
   async function renderedMarkdown(res, k, v) {
     const obj = await store.get(k, v);
-    if (obj.size > MD_RENDER_MAX) {
+    if (obj.size > RENDER_MAX) {
       obj.body.destroy?.();
       return send(res, 413, 'Too large to render');
     }
-    const page = markdownPage(k.slice(k.lastIndexOf('/') + 1), renderMarkdown(await streamToString(obj.body)));
+    const page = markdownPage(k.slice(k.lastIndexOf('/') + 1), renderMarkdown((await streamToString(obj.body)).replace(FRONT_MATTER, '')));
     return send(res, 200, page, {
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Security-Policy': SANDBOX_CSP,
@@ -189,6 +192,9 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
         return send(res, 302, '', { Location: await store.presign(k, v, type, PRESIGN_SECONDS) });
       }
       const obj = await store.get(k, v);
+      // The browser may have gone while S3 answered (a list page drops cover frames as they scroll away).
+      // pipeline() would then throw without touching the body, and an open body keeps its pooled S3 socket.
+      if (res.destroyed) return obj.body.destroy?.();
       res.writeHead(200, {
         'Content-Type': type,
         'Content-Length': obj.size,
@@ -200,7 +206,11 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
         obj.body.destroy?.();
         return res.end();
       }
-      await pipeline(obj.body, res);
+      await pipeline(obj.body, res).catch((err) => {
+        // A browser leaving mid-copy is not a failure, and pipeline() has closed the body; an S3 error still throws.
+        if (err.code === 'ERR_STREAM_PREMATURE_CLOSE' && res.destroyed) return;
+        throw err;
+      });
     } catch (err) {
       if (err instanceof NotFound && !res.headersSent) return send(res, 404, 'Not Found');
       throw err;

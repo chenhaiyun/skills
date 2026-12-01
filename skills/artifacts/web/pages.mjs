@@ -2,7 +2,7 @@
 // appears in these pages, only in sandboxed iframes (see SANDBOX in util.mjs).
 // The look follows the MingfeiQ brand (skills/brand/tokens/tokens.json): its neutrals, the 松烟 green and the
 // Space Grotesk / Inter / JetBrains Mono fonts, served from /static. Chinese text uses the system's CJK font.
-import { agentLabel, esc, fileUrl, formatSize, formatTime, keyPath, markdownUrl, relTime, SANDBOX, TYPE_LABELS, viewUrl } from './util.mjs';
+import { agentLabel, esc, fileUrl, formatSize, formatTime, keyPath, markdownUrl, relTime, RENDER_MAX, SANDBOX, TYPE_LABELS, viewUrl } from './util.mjs';
 
 const FONTS = [
   ['Space Grotesk', 700, 'SpaceGrotesk-Bold'],
@@ -80,7 +80,7 @@ button,input,select{font:inherit;color:inherit}
 .meta .kind{color:var(--fg);font-weight:500}
 .cover{position:relative;aspect-ratio:4/3;border-radius:8px;overflow:hidden;background:var(--tint)}
 .cover img,.cover video{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s cubic-bezier(.2,.7,.2,1)}
-.card:hover .cover img,.card:hover .cover video,.card:hover .sheet{transform:scale(1.025)}
+.card:hover .cover img,.card:hover .cover video,.card:hover .shot{transform:scale(1.025)}
 .card h3{margin:20px 0 0;font:700 19px/1.35 var(--display);overflow-wrap:anywhere;transition:color .15s}
 .card:hover h3{color:var(--brand)}
 .card .desc{margin:8px 0 0;color:var(--muted);font-size:14px;line-height:1.65;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -90,11 +90,8 @@ button,input,select{font:inherit;color:inherit}
 .c-md{background:#F3F0E6}
 .c-office{background:#E9EEF3}
 .c-pdf{background:#F4ECE8}
-.sheet{position:absolute;left:12%;right:12%;top:14%;bottom:-8%;background:#fff;border-radius:6px 6px 0 0;box-shadow:0 1px 2px rgba(24,32,29,.06),0 8px 24px rgba(24,32,29,.07);padding:22px 24px;overflow:hidden;transition:transform .5s cubic-bezier(.2,.7,.2,1);transform-origin:50% 100%}
-.sheet::after{content:"";position:absolute;left:0;right:0;bottom:0;height:40%;background:linear-gradient(transparent,#fff)}
-.sheet .h{font:700 13px/1.4 var(--display);margin:0 0 8px;overflow-wrap:anywhere}
-.sheet .p{font-size:10.5px;line-height:1.7;color:var(--muted);margin:0;white-space:pre-line;overflow-wrap:anywhere}
-.c-md .sheet .p{font-family:var(--mono);font-size:10px}
+.shot{position:absolute;inset:0;transition:transform .5s cubic-bezier(.2,.7,.2,1);transform-origin:50% 0}
+.shot iframe{position:absolute;left:0;top:0;height:calc(100% / var(--s,1));border:0;background:#fff;transform:scale(var(--s,1));transform-origin:0 0;pointer-events:none}
 .ext{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:22px 24px}
 .ext .x{font:700 clamp(44px,5vw,72px)/1 var(--display);letter-spacing:-.03em;opacity:.88}
 .c-office .ext .x{color:#4B6F8F}
@@ -108,9 +105,6 @@ button,input,select{font:inherit;color:inherit}
   .grid.featured .card:first-child{grid-column:span 2}
   .grid.featured .card:first-child .cover{aspect-ratio:16/8.1}
   .grid.featured .card:first-child h3{font-size:26px}
-  .grid.featured .card:first-child .sheet{left:18%;right:18%;padding:36px 44px}
-  .grid.featured .card:first-child .sheet .h{font-size:20px;margin-bottom:14px}
-  .grid.featured .card:first-child .sheet .p{font-size:13px}
 }
 .foot{padding:24px 0 96px;text-align:center;font:13px var(--mono);color:var(--muted)}
 .foot a,.empty a{color:var(--brand);text-decoration:underline;text-underline-offset:3px}
@@ -271,6 +265,16 @@ const TYPE_NOTES = {
   video: 'MP4、MOV，可以拖动进度',
 };
 
+/**
+ * How a list card shows an md or html: the page the detail view opens, laid out `width` px wide and scaled to the cover.
+ * null gives the extension cover. The rendered md needs no script; html keeps its scripts, but no popups, forms or modals.
+ */
+export function coverFrame(it) {
+  if ((it.type !== 'html' && it.type !== 'md') || it.size > RENDER_MAX) return null;
+  const src = '/files/' + keyPath(it.key);
+  return it.type === 'md' ? { src: src + '?render=md', sandbox: '', width: 960 } : { src, sandbox: 'allow-scripts', width: 1280 };
+}
+
 const fn = (name, f) => `const ${name}=${f.toString()};`;
 
 /** machines: how many machines have an index, for the headline. */
@@ -279,8 +283,9 @@ export function listPage({ machines = 0 } = {}) {
     .map((t) => `<button class="tile" type="button" data-type="${t}" aria-pressed="false"><span class="row1"><span class="name">${esc(TYPE_LABELS[t])}</span><span class="n" data-count="${t}"></span></span><span class="d">${esc(TYPE_NOTES[t])}</span></button>`)
     .join('');
   const script = `
-${fn('formatSize', formatSize)}${fn('relTime', relTime)}${fn('keyPath', keyPath)}${fn('errorText', errorText)}
+${fn('formatSize', formatSize)}${fn('relTime', relTime)}${fn('keyPath', keyPath)}${fn('errorText', errorText)}${fn('coverFrame', coverFrame)}
 const TYPE_LABELS=${scriptJson(TYPE_LABELS)};
+const RENDER_MAX=${RENDER_MAX};
 const $=(s)=>document.querySelector(s);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 const params=new URLSearchParams(location.search);
@@ -301,11 +306,16 @@ function showType(counts){
   for(const b of document.querySelectorAll('.tile')){b.setAttribute('aria-pressed',String(b.dataset.type===type));b.querySelector('.n').textContent=counts?String(counts[b.dataset.type]||0):''}
   const c=$('#chip');c.hidden=!type;c.firstChild.textContent=(TYPE_LABELS[type]||type)+' ';
 }
-// Text for the page-like cover of an md or html: the excerpt without front matter, tags and list markers
-function sheetLines(it){
-  const t=(it.excerpt||'').replace(/^---\\n[\\s\\S]*?\\n---\\n?/,'').replace(/<[^>]*>/g,'');
-  return t.split('\\n').map((l)=>l.replace(/^#+\\s*|^[-*]\\s+/,'').trim()).filter(Boolean);
-}
+const fit=new ResizeObserver((es)=>{for(const e of es)e.target.style.setProperty('--s',String(e.contentRect.width/Number(e.target.dataset.w)))});
+// A framed page is added when its card comes within 1500 px of the screen and removed when it leaves, so a long scroll keeps few pages alive.
+// Removing the element frees the page, and a new iframe each time keeps re-pointed frames out of the list page's back history.
+const frames=new WeakMap();
+const near=new IntersectionObserver((es)=>{for(const e of es){
+  const s=e.target.querySelector('.shot'),fr=frames.get(e.target);
+  if(e.isIntersecting&&!s.firstChild){
+    const f=el('iframe');f.setAttribute('sandbox',fr.sandbox);f.inert=true;f.title=fr.title;f.style.width=fr.width+'px';f.src=fr.src;s.append(f);
+  }else if(!e.isIntersecting)s.replaceChildren();
+}},{rootMargin:'1500px 0px'});
 function cover(it){
   const c=el('div','cover'),src='/files/'+keyPath(it.key);
   if(it.type==='image'){const i=el('img');i.loading='lazy';i.decoding='async';i.alt='';i.src=src;c.append(i);return c}
@@ -316,8 +326,8 @@ function cover(it){
     c.append(v,el('span','play'),d);return c;
   }
   c.classList.add('c-'+it.type);
-  const lines=it.type==='html'||it.type==='md'?sheetLines(it):[];
-  if(lines.length){const s=el('div','sheet');s.append(el('p','h',lines[0]),el('p','p',lines.slice(1,14).join('\\n')));c.append(s);return c}
+  const fr=coverFrame(it);
+  if(fr){c.dataset.w=fr.width;frames.set(c,{...fr,title:it.name});c.append(el('div','shot'));fit.observe(c);near.observe(c);return c}
   const x=el('div','ext');x.append(el('span','x',(it.name.split('.').pop()||it.type).toUpperCase()),el('span','f',it.name));c.append(x);return c;
 }
 function card(it){
@@ -344,7 +354,7 @@ async function load(reset){
     const data=await r.json();
     if(my!==seq)return;
     const grid=$('#grid');
-    if(reset){grid.replaceChildren();grid.classList.toggle('featured',plain)}
+    if(reset){fit.disconnect();near.disconnect();grid.replaceChildren();grid.classList.toggle('featured',plain)}
     for(const it of data.items)grid.append(card(it));
     offset+=data.items.length;total=data.total;
     for(const k of ['machine','project'])fillSelect(k,data.facets[k]);
