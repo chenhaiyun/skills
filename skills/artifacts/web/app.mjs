@@ -64,6 +64,9 @@ async function readBody(req, max = 16 * 1024) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+// YAML front matter at the top of an md is metadata, not text: GitHub doesn't render it either.
+const FRONT_MATTER = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
+
 async function streamToString(body) {
   const chunks = [];
   for await (const c of body) chunks.push(typeof c === 'string' ? Buffer.from(c) : c);
@@ -169,7 +172,7 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
       obj.body.destroy?.();
       return send(res, 413, 'Too large to render');
     }
-    const page = markdownPage(k.slice(k.lastIndexOf('/') + 1), renderMarkdown(await streamToString(obj.body)));
+    const page = markdownPage(k.slice(k.lastIndexOf('/') + 1), renderMarkdown((await streamToString(obj.body)).replace(FRONT_MATTER, '')));
     return send(res, 200, page, {
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Security-Policy': SANDBOX_CSP,
