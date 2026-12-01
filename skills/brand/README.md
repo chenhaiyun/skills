@@ -40,7 +40,9 @@ $PY scripts/mq.py report report.md -o out/report    # → report.html  report.pd
 $PY scripts/mq.py report report.md -o out/report --cover dark
 ```
 
-报告里单独成行的图片写成 `![说明](图片.png)`，和图表一起按顺序自动编号“图 1、图 2”，方括号里的说明就是图注，不写会停止构建。网页版需要目录时，在 front matter 里加 `toc: true`。封面图形由标题自动生成。
+报告里单独成行的图片写成 `![说明](图片.png)`，和图表一起按顺序自动编号“图 1、图 2”，方括号里的说明就是图注，不写会停止构建。图片最多按像素宽度的一半显示，所以截图和 PNG 要按 2 倍导出，宽 1680 px 正好铺满图卡。网页版需要目录时，在 front matter 里加 `toc: true`。封面图形由标题自动生成。
+
+**插画和配图**：每类图怎么做（图表、散点、流程图、架构图、对话、截图……）写在品牌规范的“插画与配图”一节，[templates/figures/](templates/figures/) 里有按规范画好的 SVG 样板，复制最接近的一张改数据即可。
 
 只构建你信任的源文件：Markdown 里写的 HTML（包括 `<script>`）会原样进入输出；图片只能引用报告所在文件夹里的图片文件，否则构建会停止。
 
@@ -71,6 +73,7 @@ brand/
 ├── charts/                 ← shadcn 图表组件（React + Recharts），dist/ 是打包好的产物
 ├── templates/deck/         ← 演示样式 deck.css、示例 JSON、页面类型说明
 ├── templates/report/       ← 报告样式 report.css、示例 Markdown
+├── templates/figures/      ← 生成：插画、流程图、架构图、散点、哑铃、热力图的 SVG 样板
 ├── examples/               ← 示例输出：演示稿和报告的 HTML / PDF / PPT
 ├── variants/<变体>/        ← 生成：各配色变体的标志和示例输出
 ├── scripts/mq.py           ← 生成文档的命令入口
