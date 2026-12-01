@@ -202,11 +202,20 @@ const TAG_BLOCK = /<([a-z][\w-]*)\b[^>]*>[\s\S]*?<\/\1>/g;
 // Attachment markers that clients add next to the typed text
 const MARKER_LINE = /^\s*\[(?:Image|Attached|File|Pasted)\b[^\]\n]*\]\s*$/gm;
 
+// Messages the client sends in the user's name: a compaction summary, interrupt markers, T3 Code's
+// pull request and thread notices, its finished child-task notices and auto-resume prompts.
+const AUTOMATED = [
+  "# AGENTS.md", "This session is being continued from a previous conversation", "[Request interrupted by user",
+  "Update on pull request #", "[T3 Code: ", "Delegated task ",
+  "You were interrupted. Continue where you left off", "You were interrupted; resume ticket #",
+  "Continue where you left off. Your last turn was cut short",
+];
+
 /** The human-typed part of a message text, or null when the text is injected context. */
 export function humanText(text) {
   if (typeof text !== "string") return null;
   const t = text.trim();
-  if (!t || t.startsWith("<") || t.startsWith("# AGENTS.md")) return null;
+  if (!t || t.startsWith("<") || AUTOMATED.some((a) => t.startsWith(a))) return null;
   const clean = t.replace(TAG_BLOCK, " ").replace(MARKER_LINE, " ").replace(/\s+/g, " ").trim();
   if (!clean) return null;
   const chars = Array.from(clean);
@@ -220,11 +229,11 @@ function joinHuman(blocks) {
 
 // Claude Code user line → human text or null (tool results, meta, sidechain and injected text are not human)
 // A message typed while the agent was busy is logged as a queued_command attachment. T3 Code also
-// delivers finished child-task notices that way; those start with "Delegated task " and aren't human.
+// delivers finished child-task notices that way; humanText drops those (AUTOMATED).
 function claudeHuman(o) {
   if (o.type === "attachment" && o.attachment?.type === "queued_command" && !o.isSidechain) {
     const p = o.attachment.prompt;
-    return typeof p === "string" && !p.startsWith("Delegated task ") ? humanText(p) : null;
+    return humanText(p);
   }
   if (o.type !== "user" || o.isMeta || o.isSidechain) return null;
   const c = o.message?.content;
