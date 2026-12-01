@@ -57,6 +57,8 @@ a:active { opacity: .72; }
 .stat, .meta { font-variant-numeric: tabular-nums; }
 .k { font: 600 18.7px/1.2 var(--mq-font-body); }
 .meta { font: 400 14px/1 var(--mq-font-body); color: var(--mq-muted); }
+/* numbers that label or count (page numbers, agenda numbers, dates, table figures) are set in mono */
+.mono { font-family: var(--mq-font-mono); }
 .display { font: 700 72px/1.1 var(--mq-font-display); letter-spacing: -.01em; margin: 0; }
 .title { font: 700 48px/1.15 var(--mq-font-display); letter-spacing: -.01em; margin: 0; }
 .heading { font: 700 32px/1.25 var(--mq-font-display); margin: 0; }
@@ -91,7 +93,7 @@ a:active { opacity: .72; }
 /* ---------------------------------------------------------------- agenda */
 .t-agenda .list { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; column-gap: 58px; align-content: start; }
 .t-agenda .row { display: flex; gap: 30px; align-items: baseline; padding: 22px 0 28px; border-top: 1px solid var(--mq-border); }
-.t-agenda .row .num { color: var(--mq-primary); width: 66px; flex: none; }
+.t-agenda .row .num { color: var(--mq-primary); width: 66px; flex: none; font-family: var(--mq-font-mono); font-weight: 500; }
 .t-agenda .row .heading { font-weight: 400; }
 
 /* ---------------------------------------------------------------- section */
@@ -135,7 +137,7 @@ a:active { opacity: .72; }
 .t-table td { padding: 0 17px; height: 48px; }
 .t-table tbody tr:nth-child(odd) td { background: var(--mq-surface); }
 .t-table td:first-child { font-weight: 700; }
-.t-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.t-table .num { text-align: right; font-family: var(--mq-font-mono); font-size: .92em; font-variant-numeric: tabular-nums; }
 .t-table th.num { font-family: var(--mq-font-body); }
 
 /* ---------------------------------------------------------------- stat / quote / closing */
