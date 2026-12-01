@@ -63,6 +63,20 @@ Resources:
             Condition:
               Bool:
                 aws:SecureTransport: "false"
+          # Lambda reads the web function's package as its service principal when it builds a revision.
+          - Sid: AllowWebFunctionCode
+            Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action:
+              - s3:GetObject
+              - s3:GetObjectVersion
+            Resource: !Sub ${Bucket.Arn}/code/web.zip
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:web-function/${AWS::StackName}/revision/*
 
   # Attach to the role or user of every dev machine that runs `artifacts install`.
   WriterPolicy:
@@ -141,6 +155,7 @@ Resources:
   WebRevision:
     Type: AWS::Lambda::WebFunctionRevision
     Condition: HasCode
+    DependsOn: BucketPolicy # Lambda checks it can read the package when the revision is created
     Properties:
       FunctionName: !Ref WebFunction
       Description: !Sub code/web.zip ${CodeVersion}

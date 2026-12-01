@@ -76,12 +76,16 @@ async function askPassword() {
 
 function cfnDeploy(stack, region, params) {
   const overrides = Object.entries(params).map(([k, v]) => `${k}=${v}`);
-  sh("aws", [
+  const r = spawnSync("aws", [
     "cloudformation", "deploy", "--region", region, "--stack-name", stack,
     "--template-file", path.join(SKILL_DIR, "infra", "template.yaml"),
     "--capabilities", "CAPABILITY_IAM", "--no-fail-on-empty-changeset",
     ...(overrides.length ? ["--parameter-overrides", ...overrides] : []),
-  ]);
+  ], { stdio: "inherit" });
+  if (r.error) die(`aws: ${r.error.message}`);
+  // The arguments carry the password hash, so the failure message leaves them out.
+  if (r.status !== 0) die(`stack ${stack} failed to deploy; its failed events:
+  aws cloudformation describe-stack-events --region ${region} --stack-name ${stack} --query "StackEvents[?contains(ResourceStatus,'FAILED')].[LogicalResourceId,ResourceStatusReason]" --output text`);
 }
 
 /** Hash of the web sources; the zip is rebuilt and re-uploaded only when it changes. */
