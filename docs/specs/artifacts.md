@@ -180,7 +180,9 @@ pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc �
   - 排序：标题或文件名命中的排前面，其次是描述和标签命中的，同一档里新的在前。
 - `GET /`：列表页。顶部一句话标题，下面是深色的类型方块（带数量，点一下按类型筛选），再下面是机器、项目筛选和搜索框，然后是三栏卡片。没有筛选和搜索时，第一张卡横跨两栏。
   - 卡片从上到下：类型 · 时间 · 项目或机器、封面、标题、描述、需求原话（一行）、派生步骤的错误。
-  - 封面：图片和视频直接显示；md 和 html 用缩小的 iframe 显示页面本身（html 按 1280 px 宽、md 按 960 px 宽排版，再缩到卡片宽度），打开的地址和详情页相同，`sandbox` 只给 `allow-scripts`，卡片里的页面不能弹窗；太大不渲染的 md、pdf 和 office 显示扩展名和文件名。
+  - 封面：图片和视频直接显示；md 和 html 用缩小的 iframe 显示页面本身，打开的地址和详情页相同（html 按 1280 px 宽、md 按 960 px 宽排版，再缩到卡片宽度）；pdf、office 和超过 2 MB 的 md、html 显示扩展名和文件名。
+  - 封面 iframe 的 `sandbox`：html 只给 `allow-scripts`，md 什么都不给。卡片里的页面不能弹窗、提交表单或跳走，但 html 的脚本在列表页滚到它时就会运行。
+  - 卡片离屏幕 1500 px 以内才放进 iframe，离开就移除，一直往下滚也只留少量页面在内存里。
 - `GET /static/…`：字体和 logo，不用登录，带 `Access-Control-Allow-Origin: *`，沙箱里的 md 页面也能用这些字体。
 - 外观用 MingfeiQ brand 的颜色和字体（`skills/brand/tokens/tokens.json`）：Space Grotesk、Inter 和 JetBrains Mono 只取拉丁字符子集，转成 woff2 放在 `web/static/fonts/`；中文用系统字体。
 - `GET /view/<key>`：标题、描述、下载按钮和标签；下面左边是预览区，右边一栏依次是需求原话、补充说明、详情、历史版本。

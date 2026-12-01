@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { after, before, describe, test } from 'node:test';
 import { createApp, NotFound, PAGE_CSP } from '../web/app.mjs';
 import { COOKIE, hashPassword, parseCookies, safeNext, sessionKey, signSession, verifyPassword, verifySession } from '../web/auth.mjs';
-import { listPage, loginPage, viewPage } from '../web/pages.mjs';
+import { coverFrame, listPage, loginPage, viewPage } from '../web/pages.mjs';
 import { contentType, fileUrl, formatSize, isActive, isVideo, keyPath, markdownUrl, relTime, safeKey, SANDBOX_CSP } from '../web/util.mjs';
 
 const SANDBOX_ATTR = 'sandbox="allow-scripts allow-popups allow-forms allow-modals"';
@@ -136,10 +136,14 @@ describe('pages', () => {
     assert.doesNotThrow(() => new Function(script), 'the script parses');
   });
 
-  test('list covers frame md and html with scripts only: no popups, forms or modals from a card', () => {
-    const script = listPage().split('<script>')[1].split('</script>')[0];
-    assert.match(script, /setAttribute\('sandbox','allow-scripts'\)/);
-    assert.match(script, /const MD_RENDER_MAX=2097152;/);
+  test('list covers frame html with scripts only, md with none, and nothing over 2 MB', () => {
+    const it = { key: 'files/m/tmp/a b.html', type: 'html', size: 1000 };
+    assert.deepEqual(coverFrame(it), { src: '/files/files/m/tmp/a%20b.html', sandbox: 'allow-scripts', width: 1280 });
+    assert.deepEqual(coverFrame({ ...it, key: 'files/m/n.md', type: 'md' }), { src: '/files/files/m/n.md?render=md', sandbox: '', width: 960 });
+    assert.equal(coverFrame({ ...it, size: 2 * 1024 * 1024 + 1 }), null);
+    assert.equal(coverFrame({ ...it, type: 'md', size: 2 * 1024 * 1024 + 1 }), null);
+    assert.equal(coverFrame({ ...it, type: 'pdf' }), null);
+    assert.match(listPage(), /const RENDER_MAX=2097152;/);
   });
 
   test('viewPage previews each type', () => {

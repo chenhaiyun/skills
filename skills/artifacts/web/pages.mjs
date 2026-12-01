@@ -2,7 +2,7 @@
 // appears in these pages, only in sandboxed iframes (see SANDBOX in util.mjs).
 // The look follows the MingfeiQ brand (skills/brand/tokens/tokens.json): its neutrals, the 松烟 green and the
 // Space Grotesk / Inter / JetBrains Mono fonts, served from /static. Chinese text uses the system's CJK font.
-import { agentLabel, esc, fileUrl, formatSize, formatTime, keyPath, markdownUrl, MD_RENDER_MAX, relTime, SANDBOX, TYPE_LABELS, viewUrl } from './util.mjs';
+import { agentLabel, esc, fileUrl, formatSize, formatTime, keyPath, markdownUrl, relTime, RENDER_MAX, SANDBOX, TYPE_LABELS, viewUrl } from './util.mjs';
 
 const FONTS = [
   ['Space Grotesk', 700, 'SpaceGrotesk-Bold'],
@@ -265,6 +265,16 @@ const TYPE_NOTES = {
   video: 'MP4、MOV，可以拖动进度',
 };
 
+/**
+ * How a list card shows an md or html: the page the detail view opens, laid out `width` px wide and scaled to the cover.
+ * null gives the extension cover. The rendered md needs no script; html keeps its scripts, but no popups, forms or modals.
+ */
+export function coverFrame(it) {
+  if ((it.type !== 'html' && it.type !== 'md') || it.size > RENDER_MAX) return null;
+  const src = '/files/' + keyPath(it.key);
+  return it.type === 'md' ? { src: src + '?render=md', sandbox: '', width: 960 } : { src, sandbox: 'allow-scripts', width: 1280 };
+}
+
 const fn = (name, f) => `const ${name}=${f.toString()};`;
 
 /** machines: how many machines have an index, for the headline. */
@@ -273,9 +283,9 @@ export function listPage({ machines = 0 } = {}) {
     .map((t) => `<button class="tile" type="button" data-type="${t}" aria-pressed="false"><span class="row1"><span class="name">${esc(TYPE_LABELS[t])}</span><span class="n" data-count="${t}"></span></span><span class="d">${esc(TYPE_NOTES[t])}</span></button>`)
     .join('');
   const script = `
-${fn('formatSize', formatSize)}${fn('relTime', relTime)}${fn('keyPath', keyPath)}${fn('errorText', errorText)}
+${fn('formatSize', formatSize)}${fn('relTime', relTime)}${fn('keyPath', keyPath)}${fn('errorText', errorText)}${fn('coverFrame', coverFrame)}
 const TYPE_LABELS=${scriptJson(TYPE_LABELS)};
-const MD_RENDER_MAX=${MD_RENDER_MAX};
+const RENDER_MAX=${RENDER_MAX};
 const $=(s)=>document.querySelector(s);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 const params=new URLSearchParams(location.search);
@@ -296,10 +306,16 @@ function showType(counts){
   for(const b of document.querySelectorAll('.tile')){b.setAttribute('aria-pressed',String(b.dataset.type===type));b.querySelector('.n').textContent=counts?String(counts[b.dataset.type]||0):''}
   const c=$('#chip');c.hidden=!type;c.firstChild.textContent=(TYPE_LABELS[type]||type)+' ';
 }
-// md and html covers show the page itself: the sandboxed file the detail page opens, laid out FRAME_W px wide and scaled to the cover.
-// Its sandbox drops popups, forms and modals, so a page in the list can't open dialogs.
-const FRAME_W={html:1280,md:960};
-const fit=new ResizeObserver((es)=>{for(const e of es)e.target.style.setProperty('--s',String(e.contentRect.width/FRAME_W[e.target.dataset.frame]))});
+const fit=new ResizeObserver((es)=>{for(const e of es)e.target.style.setProperty('--s',String(e.contentRect.width/Number(e.target.dataset.w)))});
+// A framed page is added when its card comes within 1500 px of the screen and removed when it leaves, so a long scroll keeps few pages alive.
+// Removing the element frees the page, and a new iframe each time keeps re-pointed frames out of the list page's back history.
+const frames=new WeakMap();
+const near=new IntersectionObserver((es)=>{for(const e of es){
+  const s=e.target.querySelector('.shot'),fr=frames.get(e.target);
+  if(e.isIntersecting&&!s.firstChild){
+    const f=el('iframe');f.setAttribute('sandbox',fr.sandbox);f.inert=true;f.title=fr.title;f.style.width=fr.width+'px';f.src=fr.src;s.append(f);
+  }else if(!e.isIntersecting)s.replaceChildren();
+}},{rootMargin:'1500px 0px'});
 function cover(it){
   const c=el('div','cover'),src='/files/'+keyPath(it.key);
   if(it.type==='image'){const i=el('img');i.loading='lazy';i.decoding='async';i.alt='';i.src=src;c.append(i);return c}
@@ -310,11 +326,8 @@ function cover(it){
     c.append(v,el('span','play'),d);return c;
   }
   c.classList.add('c-'+it.type);
-  if(it.type==='html'||(it.type==='md'&&!(it.size>MD_RENDER_MAX))){
-    const f=el('iframe');f.setAttribute('sandbox','allow-scripts');f.loading='lazy';f.inert=true;f.title=it.name;
-    f.style.width=FRAME_W[it.type]+'px';f.src=it.type==='md'?src+'?render=md':src;
-    const s=el('div','shot');s.append(f);c.dataset.frame=it.type;c.append(s);fit.observe(c);return c;
-  }
+  const fr=coverFrame(it);
+  if(fr){c.dataset.w=fr.width;frames.set(c,{...fr,title:it.name});c.append(el('div','shot'));fit.observe(c);near.observe(c);return c}
   const x=el('div','ext');x.append(el('span','x',(it.name.split('.').pop()||it.type).toUpperCase()),el('span','f',it.name));c.append(x);return c;
 }
 function card(it){
@@ -341,7 +354,7 @@ async function load(reset){
     const data=await r.json();
     if(my!==seq)return;
     const grid=$('#grid');
-    if(reset){grid.replaceChildren();grid.classList.toggle('featured',plain)}
+    if(reset){fit.disconnect();near.disconnect();grid.replaceChildren();grid.classList.toggle('featured',plain)}
     for(const it of data.items)grid.append(card(it));
     offset+=data.items.length;total=data.total;
     for(const k of ['machine','project'])fillSelect(k,data.facets[k]);

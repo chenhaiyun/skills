@@ -4,7 +4,7 @@ import { pipeline } from 'node:stream/promises';
 import { mergeIndexes, search } from '../lib/search.mjs';
 import { clearCookie, COOKIE, parseCookies, safeNext, sessionCookie, sessionKey, signSession, verifyPassword, verifySession } from './auth.mjs';
 import { listPage, loginPage, markdownPage, notFoundPage, viewPage } from './pages.mjs';
-import { contentType, isActive, isMarkdown, isVideo, LARGE_BYTES, MD_RENDER_MAX, safeKey, SANDBOX_CSP } from './util.mjs';
+import { contentType, isActive, isMarkdown, isVideo, LARGE_BYTES, RENDER_MAX, safeKey, SANDBOX_CSP } from './util.mjs';
 
 const PRESIGN_SECONDS = 300;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -153,7 +153,7 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
     let markdownTooLarge = false;
     if (entry.type === 'md') {
       try {
-        markdownTooLarge = (await store.head(k, v)).size > MD_RENDER_MAX;
+        markdownTooLarge = (await store.head(k, v)).size > RENDER_MAX;
       } catch (err) {
         if (err instanceof NotFound) return html(res, 404, notFoundPage('这个产物不在归档里'));
         throw err;
@@ -165,7 +165,7 @@ export function createApp({ store, passwordHash, renderMarkdown, now = () => Dat
   /** `/files/<md>?render=md`: the md as a standalone html page, sandboxed like an archived html. */
   async function renderedMarkdown(res, k, v) {
     const obj = await store.get(k, v);
-    if (obj.size > MD_RENDER_MAX) {
+    if (obj.size > RENDER_MAX) {
       obj.body.destroy?.();
       return send(res, 413, 'Too large to render');
     }

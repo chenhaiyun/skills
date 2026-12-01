@@ -45,7 +45,6 @@ export function rank(entry, terms) {
   return best;
 }
 
-
 const time = (s) => (s ? Date.parse(s) || 0 : 0);
 
 /**
