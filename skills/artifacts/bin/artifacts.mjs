@@ -182,6 +182,8 @@ function copyRuntime() {
       return !top.includes("node_modules") && top[0] !== "tests";
     },
   });
+  // ~/.local/bin/artifacts links here; a plugin folder may not keep the execute bit
+  fs.chmodSync(path.join(RUNTIME_DIR, "bin", "artifacts.mjs"), 0o755);
   log(`installing dependencies in ${RUNTIME_DIR}`);
   sh("npm", ["ci", "--omit=dev", "--no-audit", "--no-fund", "--no-update-notifier", "--loglevel=error"], { cwd: RUNTIME_DIR });
 }
@@ -305,7 +307,6 @@ async function cmdInstall(args) {
   fs.mkdirSync(path.dirname(BIN_LINK), { recursive: true });
   fs.rmSync(BIN_LINK, { force: true });
   fs.symlinkSync(path.join(RUNTIME_DIR, "bin", "artifacts.mjs"), BIN_LINK);
-  fs.chmodSync(path.join(RUNTIME_DIR, "bin", "artifacts.mjs"), 0o755);
   const how = writeService();
 
   console.log(`\n已安装。机器名：${machine}
