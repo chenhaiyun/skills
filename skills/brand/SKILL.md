@@ -77,11 +77,11 @@ Pick how to make each figure by what it shows. The guidelines (`references/brand
 - **Steps, the parts of a system, a timeline:** an SVG drawn like `flow.svg` or `arch.svg`.
 - **Conversations and model output:** a blockquote, one paragraph per turn, starting with the role in bold. Code, commands and logs go in a code block and tables in a Markdown table, never as a screenshot of text.
 - **Screenshots:** PNG at 2×, cropped to the app. Frame the spot to look at in a 2 px primary-colour box with a numbered dot. Cover account IDs, emails, keys and internal hosts with a solid block; don't blur them.
-- **Size:** a PNG, JPEG, GIF or WebP shows at most half its pixel width, so export at 2×; 1680 px wide fills the card.
+- **Size:** a PNG, JPEG, GIF or WebP shows at most half its pixel width, so export at 2×; 1680 px wide fills the card. Keep a figure no taller than two thirds of its width; split a taller one.
 - **Title and caption:** don't put a title inside the image. The caption is the title and states the conclusion. A chart with transcript excerpts beside it becomes the chart figure plus a blockquote after it.
-- **Fonts:** text in an SVG names the brand font stacks (`font-family` from tokens); the web build embeds the fonts it uses.
+- **Fonts:** text in an SVG names the brand font stacks (`font-family` from tokens); the web and PDF builds embed the fonts it uses.
 
-Illustrations only point at the topic, on covers and section pages, never in the body. They are flat geometry on grid paper with at most one flat object, like `templates/figures/illus-*.svg`.
+Illustrations only point at the topic, for places outside this toolkit: article and web page headers, share images, covers on other platforms. Report and deck covers get the generated cover graphic, and the body of a document never gets a decorative illustration. Draw them as flat geometry on grid paper with at most one flat object, like `templates/figures/illus-*.svg` (square 1280 × 1280, wide 2000 × 1125, each composed on its own).
 
 The cover graphic (the bottom of a report cover, the right panel of a deck cover) is drawn from the document title, so the same title always gives the same cover. Don't replace it with photos, gradients, 3D renders or generated images, and don't draw robots, brains, glowing circuits, globes or rockets anywhere.
 
