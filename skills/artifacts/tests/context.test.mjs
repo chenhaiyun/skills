@@ -196,6 +196,25 @@ test("copying or moving a file into its directory counts", async () => {
   // another file of the same name in a subfolder is not this one
   assert.equal(mentions("cp report.html /w/demo/out/sub/", "/elsewhere", target), false);
   assert.equal(mentions("ls /w/demo/out/ && cat report.html.bak", "/elsewhere", target), false);
+  assert.equal(mentions("cp /tmp/report.html .", "/w/demo/out", target), true);
+  assert.equal(mentions("cp -f /tmp/report.html ./out/", "/w/demo", target), true);
+  assert.equal(mentions("sudo install -m 644 /tmp/report.html ~/out", "/elsewhere", makeTarget("/home/u/out/report.html", "/home/u")), true);
+  // naming the folder and the file name somewhere is not a copy into it
+  assert.equal(mentions('echo "wrote report.html" > out', "/w/demo", target), false);
+  assert.equal(mentions("ls /w/demo/out/ ; cat /opt/other/report.html", "/elsewhere", target), false);
+  const readme = makeTarget("/home/u/proj/README.md", "/home/u");
+  assert.equal(mentions("cd /home/u/proj && cat docs/README.md", "/elsewhere", readme), false);
+  assert.equal(mentions("ls ~/proj/ ; cat /opt/other/README.md", "/elsewhere", readme), false);
+  const skill = makeTarget("/repo/skills/a/SKILL.md", "/home/u");
+  assert.equal(mentions("cd /repo/skills/a && cat ../b/SKILL.md", "/elsewhere", skill), false);
+});
+
+test("$PWD and cd apply in command order", async () => {
+  const { mentions, makeTarget } = await import("../lib/context.mjs");
+  const target = makeTarget("/w/demo/out/report.html", "/home/u");
+  assert.equal(mentions("cd /a && W=$PWD/out && cd /w/demo && cp x $W/report.html", "/elsewhere", target), false);
+  assert.equal(mentions("cd /w/demo && W=$PWD/out && cd /a && cp x $W/report.html", "/elsewhere", target), true);
+  assert.equal(mentions("D=/w/demo; cd $D && cat > out/report.html", "/elsewhere", target), true);
 });
 
 test("a message queued mid-turn is a human prompt; T3 child-task notices are not", async () => {

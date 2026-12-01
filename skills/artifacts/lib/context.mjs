@@ -112,13 +112,10 @@ function codexIdFromName(file) {
 
 export function makeTarget(absPath, home) {
   const abs = path.resolve(absPath);
-  const dir = path.dirname(abs);
-  return { abs, base: path.basename(abs), dir, needles: withTilde(abs, home), dirNeedles: withTilde(dir, home), home };
-}
-
-function withTilde(p, home) {
-  const rel = path.relative(home, p);
-  return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? [p, `~/${rel}`] : [p];
+  const needles = [abs];
+  const rel = path.relative(home, abs);
+  if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) needles.push(`~/${rel}`);
+  return { abs, base: path.basename(abs), dir: path.dirname(abs), needles, home };
 }
 
 const PATH_CHAR = /[\w.\-/~]/;
@@ -134,61 +131,59 @@ function hasPath(s, needle, beforeChars) {
   return false;
 }
 
-// dir occurs in s as a whole path, with at most a trailing slash: `cp a.html /w/out/` names /w/out, not /w/out/sub
-function hasDir(s, dir) {
-  for (let i = s.indexOf(dir); i !== -1; i = s.indexOf(dir, i + 1)) {
-    const before = i > 0 ? s[i - 1] : "";
-    let j = i + dir.length;
-    if (s[j] === "/") j++;
-    const after = s[j] ?? "";
-    if ((!before || !PATH_CHAR.test(before)) && (!after || !PATH_CHAR.test(after))) return true;
-  }
-  return false;
-}
-
-// `cd <dir>` inside a shell command, as in `cd ~/site && cp index.html v1.html`
-const CD = /(?:^|[;&|(\n])\s*cd\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|)]+))/g;
-
-function cdDirs(text, cwd, home) {
-  const out = [];
-  for (const m of text.matchAll(CD)) {
-    let d = m[1] ?? m[2] ?? m[3];
-    if (d === "~" || d.startsWith("~/")) d = path.join(home, d.slice(1));
-    else if (d.startsWith("$HOME")) d = path.join(home, d.slice(5));
-    if (path.isAbsolute(d)) out.push(d);
-    else if (cwd) out.push(path.resolve(cwd, d));
-  }
-  return out;
-}
-
 // `W=/some/dir` assignments in a shell command, so `> $W/report.html` resolves like the shell would
 const ASSIGN = /(?:^|[\s;&|(])([A-Za-z_]\w*)=(?:"([^"]*)"|'([^']*)'|([^\s;&|)]+))/g;
-
 const VAR = /\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g;
+const WORD = /"([^"]*)"|'([^']*)'|(\S+)/g;
+const COPY = /^(?:cp|mv|install|rsync)$/;
 
-// pwd is where the command runs ($PWD); assignments expand in order, so `W=$PWD/out` works
-function expandVars(text, home, pwd) {
-  const vars = { HOME: home, ...(pwd ? { PWD: pwd } : {}) };
-  const expand = (t) => t.replace(VAR, (all, a, b) => vars[a ?? b] ?? all);
-  for (const m of text.matchAll(ASSIGN)) vars[m[1]] = expand(m[2] ?? m[3] ?? m[4]);
-  return expand(text);
+function resolveDir(d, cwd, home) {
+  if (d === "~" || d.startsWith("~/")) return path.join(home, d.slice(1));
+  if (path.isAbsolute(d)) return path.resolve(d);
+  return cwd ? path.resolve(cwd, d) : null;
+}
+
+/**
+ * Read a command the way the shell runs it, one `;`/`&&`/`|`/newline segment at a time: `cd` moves
+ * $PWD, an assignment expands with the variables and $PWD of that moment. Returns the expanded text,
+ * the directories it cd'd into, and the cp/mv/install/rsync calls as {names, dest}.
+ */
+function readShell(raw, cwd, home) {
+  const vars = { HOME: home };
+  let pwd = cwd;
+  const expand = (t) => t.replace(VAR, (all, a, b) => ((a ?? b) === "PWD" ? pwd : vars[a ?? b]) ?? all);
+  const segs = [];
+  const cds = [];
+  const copies = [];
+  for (const seg of raw.split(/[;&|\n]+/)) {
+    for (const m of seg.matchAll(ASSIGN)) vars[m[1]] = expand(m[2] ?? m[3] ?? m[4]);
+    const text = expand(seg);
+    segs.push(text);
+    const words = [...text.replace(/^\s*[({]\s*/, "").matchAll(WORD)].map((m) => m[1] ?? m[2] ?? m[3]);
+    if (words[0] === "sudo") words.shift();
+    if (words[0] === "cd" && words[1]) {
+      const d = resolveDir(words[1], pwd, home);
+      if (d) cds.push((pwd = d));
+    } else if (words[0] && COPY.test(path.basename(words[0]))) {
+      const args = words.slice(1).filter((w) => !w.startsWith("-"));
+      const dest = args.length >= 2 && resolveDir(args.at(-1), pwd, home);
+      if (dest) copies.push({ names: args.slice(0, -1).map((a) => path.basename(a)), dest });
+    }
+  }
+  return { text: segs.join("\n"), cds, copies };
 }
 
 /** Whether a tool call (all its string arguments joined, plus the cwd it ran in) refers to the target. */
 export function mentions(raw, cwd, target) {
   if (!raw.includes(target.base)) return false;
-  const text = raw.includes("$") ? expandVars(raw, target.home, cdDirs(raw, cwd, target.home).at(-1) ?? cwd) : raw;
+  const { text, cds, copies } = readShell(raw, cwd, target.home);
   for (const n of target.needles) if (hasPath(text, n, NAME_CHAR)) return true;
-  // copied or moved into its folder: `cp /tmp/a.pptx /w/out/` names the folder and the file name
-  const named = hasPath(text, target.base, NAME_CHAR);
-  if (named && target.dirNeedles.some((d) => hasDir(text, d))) return true;
-  const cds = cdDirs(text, cwd, target.home);
+  // copied or moved into its folder: `cp /tmp/a.pptx /w/out/` names the file and, as the last argument, the folder
+  if (copies.some((c) => c.dest === target.dir && c.names.includes(target.base))) return true;
   for (const dir of cds.length ? cds : [cwd]) {
     if (!dir) continue;
     const rel = path.relative(dir, target.abs);
     if (rel && !rel.startsWith("..") && !path.isAbsolute(rel) && hasPath(text, rel, PATH_CHAR)) return true;
-    const relDir = path.relative(dir, target.dir);
-    if (named && relDir && !relDir.startsWith("..") && !path.isAbsolute(relDir) && hasDir(text, relDir)) return true;
   }
   return false;
 }
