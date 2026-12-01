@@ -1,6 +1,6 @@
 ---
 name: artifacts
-description: Archive of every agent artifact (md, html, pdf, pptx, docx, xlsx, images, videos) the user's dev machines produce, auto-uploaded to S3 with a generated description and searchable and previewable on a password-protected web page. Use it to find an artifact from an earlier session ("找一下上周那个架构图", "之前做的那个 PPT 在哪"), to give the user a preview link for a file you just made, to add a note to an archived file, or to set the archive up on an AWS account or a new machine.
+description: Archive of every agent artifact (md, html, pdf, pptx, docx, xlsx, images, videos) the user's dev machines produce, auto-uploaded to S3 with a generated description and searchable and previewable on a password-protected web page. Use it to find an artifact from an earlier session ("找一下上周那个架构图", "之前做的那个 PPT 在哪"), to give the user a preview link for a file you just made, to add a note to an archived file, or to set the archive up on an AWS account or a new machine. Also use it to build or fix a page elsewhere that lists and previews files of mixed types ("给这些报告和视频做个预览页", a gallery, a file browser): it carries the method this site was built with: page covers, sandboxing, full screen, login and Lambda hosting.
 ---
 
 # artifacts
@@ -37,5 +37,9 @@ Each step is idempotent; rerun it to update.
 3. Optional, to archive older files: `artifacts backfill --days 30` lists the count and size; after the user agrees, rerun it with `--yes`.
 
 `artifacts status` shows the service state, site URL and counts. Logs: `journalctl --user -u artifacts -f` (Linux) or `~/Library/Logs/artifacts.log` (macOS). Office previews need LibreOffice with Impress, Writer and Calc (`soffice`), and video descriptions need `ffmpeg`. When either is missing, the file is still archived and the entry shows the error.
+
+## Building a preview site like this one
+
+Before you build or change any page that lists and previews files, here or in another project, read `references/preview-site.md`.
 
 Design and data format: `docs/specs/artifacts.md` in the source repo (github.com/tyyzqmf/skills).
