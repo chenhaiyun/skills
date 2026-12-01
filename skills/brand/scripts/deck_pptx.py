@@ -17,13 +17,15 @@ from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
-from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
 sys.path.insert(0, str(Path(__file__).parent))
+import motif  # noqa: E402
 from brandlib import contrast, load_tokens, logo_dir, width  # noqa: E402
+from deck_html import cover_panel  # noqa: E402
 from htmlkit import ChartRenderer, normalize_chart  # noqa: E402
 
 T = load_tokens()
@@ -149,6 +151,26 @@ def rect(slide, x, y, w, h, fill, line=None, shape=MSO_SHAPE.RECTANGLE):
     return s
 
 
+def draw_motif(slide, seed: str, x0: float, y0: float, w: float, h: float, dark: bool):
+    """motif.shapes() as native shapes, in inches, so the PPT cover matches the HTML and PDF one."""
+    for sh in motif.shapes(seed, w, h, dark):
+        if sh[0] == "rect":
+            _, x, y, rw, rh, fill = sh
+            rect(slide, x0 + x, y0 + y, rw, rh, fill)
+        elif sh[0] == "line":
+            _, x1, y1, x2, y2, stroke, lw = sh
+            ln = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(x0 + x1), Inches(y0 + y1),
+                                            Inches(x0 + x2), Inches(y0 + y2))
+            ln.line.color.rgb = rgb(stroke); ln.line.width = Pt(lw * 72)
+        else:
+            pts = [(int(Inches(x0 + px)), int(Inches(y0 + py))) for px, py in sh[1]]
+            fb = slide.shapes.build_freeform(*pts[0], scale=1.0)
+            fb.add_line_segments(pts[1:], close=True)
+            shp = fb.convert_to_shape()
+            shp.fill.solid(); shp.fill.fore_color.rgb = rgb(sh[2])
+            shp.line.fill.background(); shp.shadow.inherit = False
+
+
 def background(slide, color):
     bg = slide.background.fill
     bg.solid(); bg.fore_color.rgb = rgb(color)
@@ -178,7 +200,7 @@ class Deck:
     def chrome(self, s, th, idx):
         picture_h(s, th["logo"], MX, 0.42, 0.26)
         text(s, SW - MX - 2.5, 0.47, 2.5, 0.25, f"{idx:02d} / {self.total:02d}", "meta", th["muted"],
-             align=PP_ALIGN.RIGHT)
+             align=PP_ALIGN.RIGHT, font="mono")
         if self.footer:
             text(s, MX, SH - 0.5, 6, 0.25, self.footer, "meta", th["muted"])
         if self.spec.get("title"):
@@ -199,7 +221,10 @@ def s_cover(deck, d, idx):
     th = DARK
     s = deck.new(th)
     pw = SW * LAY["cover-panel-ratio"]
-    rect(s, SW - pw, 0, pw, SH, C["brand"]["primary"])
+    art_w, art_h = cover_panel(bool(d.get("panel_text")))
+    draw_motif(s, d["title"], SW - art_w, 0, art_w, art_h, dark=True)
+    if art_h < SH:  # the solid strip that carries panel_text
+        rect(s, SW - art_w, art_h, art_w, SH - art_h, C["brand"]["primary"])
     picture_h(s, th["logo"], MX, 0.6, 0.34)
     lw = SW - pw - MX - 0.6
     if d.get("kicker"):
@@ -207,9 +232,11 @@ def s_cover(deck, d, idx):
     text(s, MX, 2.75, lw, 2.4, d["title"], "display", th["fg"], highlight=th["primary"])
     if d.get("subtitle"):
         text(s, MX, 5.0, lw, 0.8, d["subtitle"], "body", th["muted"])
-    meta = "\n".join(x for x in (d.get("author"), d.get("date")) if x)
-    if meta:
-        text(s, MX, SH - 1.0, lw, 0.6, meta, "meta", th["muted"], size=12)
+    if d.get("author"):
+        text(s, MX, SH - 1.0, lw, 0.3, d["author"], "meta", th["muted"], size=12)
+    if d.get("date"):
+        text(s, MX, SH - 1.0 + (0.3 if d.get("author") else 0), lw, 0.3, d["date"], "meta", th["muted"], size=12,
+             font="mono")
     if d.get("panel_text"):
         text(s, SW - pw + 0.6, SH - 0.95, pw - 1.2, 0.4, d["panel_text"], "meta", "#FFFFFF")
 
@@ -226,7 +253,7 @@ def s_agenda(deck, d, idx):
         c, r = divmod(i, per)
         x, y = MX + c * (cw + 0.6), y0 + 0.2 + r * 0.95
         rect(s, x, y, cw, 0.012, th["border"])
-        text(s, x, y + 0.2, 0.9, 0.5, f"{i + 1:02d}", "heading", th["primary"])
+        text(s, x, y + 0.2, 0.9, 0.5, f"{i + 1:02d}", "heading", th["primary"], bold=False, font="mono")
         text(s, x + 1.0, y + 0.2, cw - 1.0, 0.6, it, "heading", th["fg"], bold=False)
 
 
@@ -239,7 +266,7 @@ def s_section(deck, d, idx):
     if d.get("subtitle"):
         text(s, MX, 5.45, CW * 0.6, 0.8, d["subtitle"], "body", C["primary-scale"]["100"])
     text(s, SW - MX - 2.5, 0.47, 2.5, 0.25, f"{idx:02d} / {deck.total:02d}", "meta",
-         C["primary-scale"]["100"], align=PP_ALIGN.RIGHT)
+         C["primary-scale"]["100"], align=PP_ALIGN.RIGHT, font="mono")
 
 
 def s_bullets(deck, d, idx):
@@ -424,7 +451,8 @@ def s_table(deck, d, idx):
             if r == 0:
                 style_run(run, "body", 12, th["primary_text"], True)
             else:
-                style_run(run, "body", 14, th["fg"], c == 0)
+                style_run(run, "mono" if c in numeric else "body", 13 if c in numeric else 14, th["fg"],
+                          c == 0 and c not in numeric)
     if d.get("source"):
         text(s, MX, SH - 0.9, CW, 0.25, "来源：" + d["source"], "caption", th["muted"])
 

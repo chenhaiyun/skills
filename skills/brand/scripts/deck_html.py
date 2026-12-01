@@ -8,11 +8,21 @@ import html
 import tempfile
 from pathlib import Path
 
+import motif
 from brandlib import BRAND, contrast, load_tokens, logo_dir
 from htmlkit import chart_slot, chromium, hl, page, strip_hl, wait_for_charts
 
 DECK_CSS = BRAND / "templates" / "deck" / "deck.css"
-C = load_tokens()["color"]
+T = load_tokens()
+C = T["color"]
+PANEL_TEXT_H = 150  # px: the solid strip under the cover motif that carries panel_text
+PANEL_W = 1280 * T["layout"]["slide"]["cover-panel-ratio"]  # px: the cover panel, as wide as in PPTX
+
+
+def cover_panel(panel_text: bool) -> tuple[float, float]:
+    """The cover motif's area in inches. deck_pptx draws the same area, so both get the same shapes."""
+    sw, sh = T["layout"]["slide"]["size-in"]
+    return sw * T["layout"]["slide"]["cover-panel-ratio"], sh - (PANEL_TEXT_H / 96 if panel_text else 0)
 
 
 def _logo(dark: bool, white: bool = False) -> str:
@@ -29,7 +39,7 @@ class Ctx:
     def chrome(self, idx: int, dark: bool) -> str:
         right = f'<span class="meta">{html.escape(strip_hl(self.spec["title"]))}</span>' if self.spec.get("title") else "<span></span>"
         return (f'<img class="abs chrome-logo" src="{_logo(dark)}" alt="MingfeiQ">'
-                f'<div class="abs chrome-page meta">{idx:02d} / {self.total:02d}</div>'
+                f'<div class="abs chrome-page meta mono">{idx:02d} / {self.total:02d}</div>'
                 f'<div class="abs chrome-foot"><span class="meta">{html.escape(self.footer)}</span>{right}</div>')
 
     @staticmethod
@@ -47,11 +57,15 @@ def slide(cls: str, inner: str) -> str:
 
 # ---------------------------------------------------------------- slide types
 def s_cover(c: Ctx, d, i):
-    meta = "".join(f"<span>{html.escape(x)}</span>" for x in (d.get("author"), d.get("date")) if x)
+    meta = "".join(f'<span{cls}>{html.escape(x)}</span>'
+                   for x, cls in ((d.get("author"), ""), (d.get("date"), ' class="mono"')) if x)
+    art_h = 720 - (PANEL_TEXT_H if d.get("panel_text") else 0)
+    art = motif.svg(d["title"], *cover_panel(bool(d.get("panel_text"))), dark=True, cls="abs cover-art")
     return slide("t-cover dark", (
-        '<div class="abs panel"></div>'
-        f'<img class="abs logo" src="{_logo(True)}" alt="MingfeiQ">'
-        '<div class="abs main">'
+        art.replace('<svg ', f'<svg style="width:{PANEL_W:g}px;height:{art_h}px" ', 1)
+        + (f'<div class="abs panel" style="width:{PANEL_W:g}px;height:{PANEL_TEXT_H}px"></div>' if d.get("panel_text") else "")
+        + f'<img class="abs logo" src="{_logo(True)}" alt="MingfeiQ">'
+        + '<div class="abs main">'
         + (f'<div class="k">{hl(d["kicker"])}</div>' if d.get("kicker") else "")
         + f'<h1 class="display">{hl(d["title"])}</h1>'
         + (f'<div class="body">{hl(d["subtitle"])}</div>' if d.get("subtitle") else "")
@@ -72,7 +86,7 @@ def s_agenda(c: Ctx, d, i):
 def s_section(c: Ctx, d, i):
     return slide("t-section brand", (
         f'<img class="abs logo" src="{_logo(True, white=True)}" alt="MingfeiQ">'
-        f'<div class="abs chrome-page meta">{i:02d} / {c.total:02d}</div>'
+        f'<div class="abs chrome-page meta mono">{i:02d} / {c.total:02d}</div>'
         f'<div class="abs num">{html.escape(str(d.get("number", f"{i:02d}")))}</div>'
         f'<h2 class="abs title ttl">{hl(d["title"])}</h2>'
         + (f'<div class="abs body sub">{hl(d["subtitle"])}</div>' if d.get("subtitle") else "")))

@@ -6,6 +6,7 @@
 /* Hallmark · dismissed 41 · blockquote and .bg-dark set color; blockquote sits on the light --mq-tint, the L 23% value is the [data-theme="dark"] tint */
 /* Hallmark · reworded "中性色：浅色模式 / 深色模式" to "浅色和深色中性色" · copy_lint colon-reveal names colon headings */
 /* Hallmark · dismissed F18 · data-slot="card-header" and data-slot="card-title" are the shadcn Card around each chart: shadcn marks its component parts with data-slot, and these hold the chart title text, not an image */
+/* Hallmark · waive 80 · section.cover svg.art draws only the MingfeiQ logo mark on grid paper and flat brand panels, generated from the title by scripts/motif.py · the brand owner chose the logo mark as the cover graphic of every MingfeiQ report, and a logo is what this SVG draws */
 /* MingfeiQ report stylesheet (A4 PDF + web). Colours and fonts come from tokens.css. */
 @import url("../../tokens/tokens.css");
 
@@ -34,8 +35,7 @@ body {
   background: var(--mq-surface); color: var(--mq-fg);
 }
 .cover .logo { height: 9mm; align-self: flex-start; }
-.cover .band { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: var(--mq-primary-500); color: var(--mq-on-primary); }
-.cover .mark-big { position: absolute; right: 22mm; bottom: 22mm; width: 42mm; opacity: 1; }
+.cover .art { position: absolute; left: 0; bottom: 0; width: 100%; height: 34%; display: block; }  /* scripts/motif.py, seeded by the title */
 .cover .titles { margin-top: 52mm; max-width: 140mm; }
 .cover .kicker { color: var(--mq-primary-text); }
 .cover h1 {
@@ -44,8 +44,11 @@ body {
 }
 .cover h1 .hl { color: var(--mq-primary); }
 .cover .subtitle { margin-top: 6mm; font-size: 13pt; line-height: 1.5; color: var(--mq-muted); text-align: left; }
-.cover .meta { position: absolute; left: 22mm; bottom: 22mm; color: var(--mq-on-primary); font-size: 9pt; line-height: 1.9; }
-.cover .meta b { font-weight: 400; opacity: .7; display: inline-block; min-width: 14mm; }
+/* the meta sits in the flow at the foot of the text area, above the art: long titles push it, never cover it */
+.cover .meta { margin-top: auto; padding-top: 8mm; color: var(--mq-fg); font-size: 9pt; line-height: 1.9; text-align: left; }
+.cover { padding-bottom: calc(101mm + 10mm); }  /* 101mm = the art's 34% of 297mm */
+.cover .art-narrow { display: none; }
+.cover .meta b { font-weight: 400; color: var(--mq-muted); display: inline-block; min-width: 14mm; }
 
 .cover.dark { background: var(--mq-bg); color: var(--mq-fg); }  /* data-theme="dark" swaps the --mq-* vars */
 .web-header, .web-footer { display: none; }
@@ -61,7 +64,7 @@ main h1 {
 main > h1:first-child { break-before: auto; }
 main h1::before {
   content: counter(h1, decimal-leading-zero) "\3000";  /* the section number sits inline, at the head's own size */
-  color: var(--mq-muted); font-variant-numeric: tabular-nums;
+  font-family: var(--mq-font-mono); font-weight: 500; color: var(--mq-muted);
 }
 main h2 { font-size: 14pt; line-height: 1.4; margin: 8mm 0 3mm; }
 main h3 { font-size: 11.5pt; margin: 6mm 0 2mm; }
@@ -95,7 +98,8 @@ table { width: 100%; border-collapse: collapse; margin: 4mm 0 5mm; font-size: 9.
 th { background: var(--mq-primary-50); color: var(--mq-primary-text); font-weight: 600; font-size: 8.5pt; padding: 2.2mm 3mm; }
 td { padding: 2.2mm 3mm; border-bottom: 0.5pt solid var(--mq-border); }
 tbody tr:nth-child(even) td { background: var(--mq-bg); }
-td[align="right"], th[align="right"] { font-variant-numeric: tabular-nums; }
+/* numbers are set in mono: a right-aligned Markdown column (---:) is a column of numbers */
+td[style*="text-align: right"] { font-family: var(--mq-font-mono); font-size: .92em; font-variant-numeric: tabular-nums; }
 td:first-child, th:first-child { white-space: nowrap; }
 
 code { font-family: var(--mq-font-mono); font-size: .88em; background: var(--mq-bg); padding: .1em .35em; border-radius: var(--mq-radius-sm); }
@@ -106,6 +110,17 @@ hr { border: 0; height: 0.5pt; background: var(--mq-border); margin: 7mm 0; }
 img { max-width: 100%; }
 figure { margin: 5mm 0; break-inside: avoid; }
 figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; text-align: left; }
+
+/* figures: a stand-alone image gets the chart's card frame, its number and its caption (report.py) */
+.mq-figure {
+  background: var(--mq-surface); border: 0.5pt solid var(--mq-border); border-radius: var(--mq-radius-lg);
+  overflow: hidden; margin: 5mm 0 4mm;
+}
+.mq-figure-img { padding: 4mm; }
+.mq-figure-img img { display: block; margin: 0 auto; max-height: 110mm; border-radius: var(--mq-radius-md); }
+.mq-figure figcaption { margin: 0; padding: 2.5mm 4mm; border-top: 0.5pt solid var(--mq-border); line-height: 1.5; }
+.fig-no, .cover .meta .num { font-family: var(--mq-font-mono); font-weight: 500; color: var(--mq-fg); }
+.fig-no { margin-right: .8em; }
 
 /* stat row: <div class="stats"><div><b>38%</b><span>label</span></div>...</div> */
 .stats { display: flex; gap: 5mm; margin: 5mm 0 6mm; break-inside: avoid; }
@@ -152,23 +167,39 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
   }
   .mq-web .web-header img { height: 22px; }
   .mq-web .cover {
-    width: auto; height: auto; min-height: 520px; max-width: 880px; margin: 32px auto 0; padding: 48px 56px 200px;
-    border-radius: var(--mq-radius-lg) var(--mq-radius-lg) 0 0;
+    width: auto; height: auto; min-height: 560px; max-width: 880px; margin: 32px auto 0; padding: 48px 56px 248px;
+    border-radius: var(--mq-radius-lg); border: 1px solid var(--mq-border);
   }
   .mq-web .cover .logo { display: none; }  /* the sticky header already carries the logo */
   .mq-web .cover .titles { margin-top: 72px; }
   .mq-web .cover h1 { font-size: clamp(32px, 5vw, 48px); }
   .mq-web .cover .subtitle { font-size: 19px; }
-  .mq-web .cover .band { height: 160px; }
-  .mq-web .cover .mark-big { width: 96px; right: 56px; bottom: 32px; }
-  .mq-web .cover .meta { left: 56px; bottom: 32px; }
+  .mq-web .cover .art { height: 200px; }
+  .mq-web .cover .meta { margin-top: 40px; padding-top: 0; }
   .mq-web .cover .meta { font-size: 14px; }
   .mq-web .cover .meta b { min-width: 44px; }
-  .mq-web main {
-    max-width: 880px; margin: 0 auto; padding: 56px 56px 72px; background: var(--mq-surface);
-    border-radius: 0 0 var(--mq-radius-lg) var(--mq-radius-lg);
+  /* a 680px reading column on the page background; charts and figures widen to the cover's 880px */
+  .mq-web main { max-width: 728px; margin: 0 auto; padding: 72px 24px 72px; }
+  @media (min-width: 960px) {
+    .mq-web main .mq-chart-slot, .mq-web main .mq-figure { margin-left: -100px; margin-right: -100px; }
   }
-  .mq-web .web-header + main { margin-top: 32px; border-radius: var(--mq-radius-lg); }
+  .mq-web .mq-figure { margin: 28px 0 24px; }
+  .mq-web .mq-figure-img { padding: 20px; }
+  .mq-web .mq-figure-img img { max-height: 560px; }
+  .mq-web .mq-figure figcaption { padding: 12px 20px; }
+  /* toc: true - numbered contents to the left of the 880px figure column, on screens wide enough for both */
+  .mq-web .web-toc { display: none; }
+  @media (min-width: 1360px) {
+    .mq-web .web-toc {
+      display: flex; flex-direction: column; position: fixed; top: 96px; width: 176px;
+      left: calc(50vw - 440px - 32px - 176px); font-size: 13px; line-height: 1.45;
+    }
+    .mq-web .web-toc a { display: flex; gap: 10px; padding: 9px 0; border: 0; border-top: 1px solid var(--mq-border); color: var(--mq-muted); }
+    .mq-web .web-toc a b { font-family: var(--mq-font-mono); font-weight: 500; }
+    .mq-web .web-toc a:hover, .mq-web .web-toc a[aria-current] { color: var(--mq-primary-text); }
+    .mq-web .web-toc a[aria-current] { font-weight: 600; }
+    .mq-web main h1 { scroll-margin-top: 80px; }
+  }
   .mq-web main h1 { font-size: 30px; margin: 72px 0 24px; padding-top: 32px; border-top: 1px solid var(--mq-border); }
   .mq-web main > h1:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
   .mq-web main h2 { font-size: 21px; margin: 40px 0 12px; }
@@ -190,7 +221,7 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
   .mq-web ul > li::before { width: 6px; height: 6px; left: -18px; }
   .mq-web ul, .mq-web ol { padding-left: 22px; }
   .mq-web .web-footer {
-    display: flex; justify-content: space-between; max-width: 880px; margin: 0 auto; padding: 24px 8px 48px;
+    display: flex; justify-content: space-between; max-width: 728px; margin: 0 auto; padding: 24px 8px 48px;
     font-size: 13px; color: var(--mq-muted);
   }
   .mq-web .swatches b { font-size: 14px; padding: 8px 10px 0; }
@@ -207,8 +238,9 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
     .mq-web .swatches, .mq-web .dont { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
     .mq-web .logo-panel { grid-template-columns: minmax(0, 1fr); }
     .mq-web table { display: block; overflow-x: auto; }
-    .mq-web .cover, .mq-web main { padding-left: 24px; padding-right: 24px; }
-    .mq-web .cover .meta { left: 24px; }
+    .mq-web .cover { padding-left: 24px; padding-right: 24px; }
+    .mq-web .cover .art-wide { display: none; }
+    .mq-web .cover .art-narrow { display: block; }
     .mq-web .stats { flex-direction: column; }
   }
 }

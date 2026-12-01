@@ -24,6 +24,14 @@ def lint_text(text: str, suffix: str = ".md") -> dict[str, list[str]]:
             f"warn:{x.id}": x.hits for x in copy_lint.lint_file(f) if x.level == "WARN"}
 
 
+def slot_specs(body: str) -> list[dict]:
+    """The chart specs in a report body, read back from their slots."""
+    import re
+
+    return [json.loads(s.replace("<\\/", "</")) for s in
+            re.findall(r'data-mq-chart><script type="application/json">(.*?)</script>', body, re.S)]
+
+
 class CopyLint(unittest.TestCase):
     def test_shipped_sources_have_no_fail(self):
         for f in ("guidelines.md", "templates/report/example-report.md", "templates/deck/example-deck.json"):
@@ -118,6 +126,7 @@ class Charts(unittest.TestCase):
                {**self.base, "chart": "bar", "card": "标题"},
                {**self.base, "chart": "bar", "card": {"title": "x", "footer": "y"}},
                {**self.base, "chart": "bar", "source": 3},
+               {**self.base, "chart": "bar", "figure": 2},
                {"chart": "bar", "categories": ["a"]}]
         for spec in bad:
             with self.assertRaises(SystemExit, msg=spec):
@@ -201,6 +210,179 @@ class Security(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             with self.assertRaises(SystemExit):
                 report.body_html("![x](/etc/hostname)", Path(td))
+
+
+class Figures(unittest.TestCase):
+    def test_charts_and_images_share_one_numbering(self):
+        import report
+
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "a.png").write_bytes(b"png")
+            md = ('```chart\n{"chart": "bar", "categories": ["x"], "series": [{"name": "s", "values": [1]}]}\n```\n\n'
+                  "![标准组合标志](a.png)\n")
+            body, charts = report.body_html(md, Path(td))
+        self.assertTrue(charts)
+        self.assertEqual(slot_specs(body)[0]["figure"], "图 1")
+        self.assertIn('<figcaption><span class="fig-no">图 2</span>标准组合标志</figcaption>', body)
+        self.assertIn('alt="标准组合标志"', body)
+
+    def test_numbers_follow_reading_order(self):
+        import report
+
+        chart = '```chart\n{"chart": "bar", "categories": ["</script><b>"], "series": [{"name": "s", "values": [1]}]}\n```'
+        with tempfile.TemporaryDirectory() as td:
+            for f in ("a.png", "b.png", "c.png"):
+                (Path(td) / f).write_bytes(b"png")
+            body, _ = report.body_html(f"![甲](a.png)\n\n{chart}\n\n![乙](b.png)\n![丙](c.png)\n", Path(td))
+        self.assertLess(body.index("图 1</span>甲"), body.index("图 3</span>乙"))
+        self.assertIn("图 4</span>丙", body)  # one image per line: each its own figure
+        spec = slot_specs(body)[0]
+        self.assertEqual((spec["figure"], spec["categories"]), ("图 2", ["</script><b>"]))
+        self.assertEqual(body.count("</script>"), 1)
+
+    def test_chart_inside_markdown_html_is_numbered(self):
+        import report
+
+        chart = '```chart\n{"chart": "bar", "categories": ["x"], "series": [{"name": "s", "values": [1]}]}\n```'
+        body, _ = report.body_html(f'<div markdown="1">\n\n{chart}\n\n</div>\n', BRAND)
+        self.assertEqual(slot_specs(body)[0]["figure"], "图 1")
+
+    def test_image_without_caption_stops(self):
+        import report
+
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "a.png").write_bytes(b"png")
+            for md in ("![](a.png)\n", "![ ](a.png)\n", "![甲](a.png) ![](a.png)\n", "[![](a.png)](https://x.y)\n",
+                       "- ![](a.png)\n", "![甲](a.png)\n紧跟一行说明\n"):
+                with self.assertRaises(SystemExit, msg=md):
+                    report.body_html(md, Path(td))
+
+    def test_image_inside_a_sentence_is_not_a_figure(self):
+        import report
+
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "a.png").write_bytes(b"png")
+            body, _ = report.body_html("图标 ![标志](a.png) 在这里。\n", Path(td))
+        self.assertNotIn("mq-figure", body)
+
+    def test_contents_lists_the_numbered_sections(self):
+        import report
+
+        body, nav = report.contents('<h1>方法</h1><p>x</p><h1 id="res">结果 <em>A</em></h1><h1>R&amp;D</h1>')
+        self.assertIn('<h1 id="res">结果 <em>A</em></h1>', body)
+        self.assertIn('<h1 id="s3">R&amp;D</h1>', body)
+        self.assertIn('<a href="#s1"><b>01</b>方法</a>', nav)
+        self.assertIn('<a href="#res"><b>02</b>结果 A</a>', nav)
+        self.assertIn('<a href="#s3"><b>03</b>R&amp;D</a>', nav)  # escaped once, as in the heading
+        with self.assertRaises(SystemExit):
+            report.contents("<p>no sections</p>")
+
+    def test_toc_takes_true_or_false(self):
+        import report
+
+        with self.assertRaises(SystemExit):
+            report.web_page({"title": "t", "toc": "yes"}, "<h1>a</h1>", "none", False)
+        with tempfile.TemporaryDirectory() as td:  # a PDF-only build checks it too, before any browser starts
+            src = Path(td) / "r.md"
+            src.write_text("---\ntoc: yes\n---\n\n# a\n", encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                report.build(src, Path(td) / "r", {"pdf"})
+
+
+class Motif(unittest.TestCase):
+    def test_same_title_same_cover(self):
+        import motif
+
+        self.assertEqual(motif.svg("品牌[[规范]]", 210, 101), motif.svg("品牌规范", 210, 101))
+        self.assertEqual(motif.shapes("一行\n两行", 4.8, 7.5, True), motif.shapes("一行 两行", 4.8, 7.5, True))
+        self.assertNotEqual(motif.svg("品牌规范", 210, 101), motif.svg("文档系统", 210, 101))
+
+    def test_shapes_stay_inside_and_use_the_accent_once(self):
+        import motif
+
+        accent = brandlib.load_tokens()["color"]["brand"]["accent"]
+        for n in range(40):
+            for w, h, dark in ((210, 101, False), (880, 200, False), (390, 200, False), (4.8, 7.5, True),
+                               (4.8, 7.5 - 150 / 96, True)):
+                sh = motif.shapes(f"标题 {n}", w, h, dark)
+                pts = [p for s in sh if s[0] == "poly" for p in s[1]]
+                pts += [(s[1], s[2]) for s in sh if s[0] == "rect"] + [(s[1] + s[3], s[2] + s[4]) for s in sh if s[0] == "rect"]
+                for x, y in pts:
+                    self.assertTrue(-1e-6 <= x <= w + 1e-6 and -1e-6 <= y <= h + 1e-6, (n, w, h, x, y))
+                self.assertLessEqual(sum(1 for s in sh if s[0] == "poly" and s[2] == accent), 2)  # body + tail
+
+
+    def test_pptx_and_html_covers_get_the_same_shapes(self):
+        import deck_html
+        import deck_pptx
+        import motif
+
+        for panel_text in (False, True):
+            w, h = deck_html.cover_panel(panel_text)
+            self.assertAlmostEqual(w, deck_pptx.SW * deck_pptx.LAY["cover-panel-ratio"])
+            self.assertAlmostEqual(h * 96, 720 - (deck_html.PANEL_TEXT_H if panel_text else 0))
+        spec = {"title": "MingfeiQ\n[[文档系统]]"}
+        ctx = deck_html.Ctx({"slides": [spec]})
+        html_cover = deck_html.s_cover(ctx, spec, 1)
+        art = motif.svg("MingfeiQ 文档系统", *deck_html.cover_panel(False), dark=True, cls="abs cover-art")
+        self.assertIn(art.split(">", 1)[1], html_cover)
+        self.assertNotIn('class="abs panel"', html_cover)
+        self.assertIn('class="abs panel"', deck_html.s_cover(ctx, {**spec, "panel_text": "x"}, 1))
+
+    def test_every_theme_draws_from_its_tokens(self):
+        import motif
+
+        old = brandlib.THEME
+        try:
+            for theme in [None] + [f.stem for f in (BRAND / "tokens" / "themes").glob("*.json")]:
+                brandlib.THEME = theme
+                c = brandlib.load_tokens()["color"]
+                allowed = ({v for k in ("brand", "light", "dark") for v in c[k].values()}
+                           | set(c["primary-scale"].values()) | set(c["chart"]) | {"#FFFFFF"})
+                for dark in (False, True):
+                    used = {s[5] if s[0] == "line" else s[-1] for s in motif.shapes("配色", 210, 101, dark)}
+                    self.assertLessEqual(used, allowed, theme)
+        finally:
+            brandlib.THEME = old
+
+    def test_bad_sizes_stop(self):
+        import motif
+
+        with self.assertRaises(SystemExit):
+            motif.shapes("t", 0, 10)
+
+
+class DeckPptx(unittest.TestCase):
+    def test_pptx_builds_without_a_browser(self):
+        """Without chart slides the PPTX builder never starts Chromium, so its shapes and fonts can be read here."""
+        import deck_pptx
+        import motif
+        from pptx import Presentation
+
+        spec = json.loads(brandlib.token_placeholders(
+            (BRAND / "templates" / "deck" / "example-deck.json").read_text(encoding="utf-8")))
+        spec["slides"] = [s for s in spec["slides"] if s["type"] != "chart"]
+        spec["slides"][0]["panel_text"] = "2026 年 12 月"
+        with tempfile.TemporaryDirectory() as td:
+            out = deck_pptx.build(spec, Path(td) / "d.pptx")
+            prs = Presentation(str(out))
+        cover = prs.slides[0]
+        w, h = deck_pptx.cover_panel(True)
+        polys = sum(1 for s in motif.shapes(spec["slides"][0]["title"], w, h, True) if s[0] == "poly")
+        self.assertEqual(sum(1 for s in cover.shapes if s.shape_type == 5), polys)  # MSO_SHAPE_TYPE.FREEFORM
+        strip_top, strip_h = deck_pptx.Inches(h), deck_pptx.Inches(deck_pptx.SH - h)
+        self.assertTrue(any(s.shape_type == 1 and abs(s.top - strip_top) < 2 and abs(s.height - strip_h) < 2
+                            for s in cover.shapes))  # the panel_text strip under the motif
+
+        def faces(slide, text):
+            return {r.font._rPr.find(deck_pptx.qn("a:latin")).get("typeface")
+                    for s in slide.shapes if s.has_text_frame for p in s.text_frame.paragraphs for r in p.runs
+                    if r.text == text}
+
+        mono = brandlib.load_tokens()["font"]["mono"]["latin"]
+        self.assertEqual(faces(cover, spec["slides"][0]["date"]), {mono})
+        self.assertEqual(faces(prs.slides[1], f"02 / {len(spec['slides']):02d}"), {mono})
+        self.assertEqual(faces(prs.slides[1], "01"), {mono})  # agenda number
 
 
 class Themes(unittest.TestCase):

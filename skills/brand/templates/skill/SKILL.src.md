@@ -17,9 +17,10 @@ The user's personal tech and AI consulting brand. Everything they send out shoul
 | Secondary 灰绿 / accent 暗金 | `{{color.brand.secondary}}` / `{{color.brand.accent}}`, for graphics only, never text |
 | Neutrals | light bg `{{color.light.bg}}`, text `{{color.light.fg}}`, muted `{{color.light.muted}}`; dark bg `{{color.dark.bg}}` |
 | Chart order | `{{color.chart.0}}` `{{color.chart.1}}` `{{color.chart.2}}` `{{color.chart.3}}` `{{color.chart.4}}` `{{color.chart.5}}` |
-| Type | titles Space Grotesk Bold, body Inter, code JetBrains Mono, Chinese 思源黑体 (Noto Sans SC) |
+| Type | titles Space Grotesk Bold, body Inter, Chinese 思源黑体 (Noto Sans SC); JetBrains Mono for code and for numbers that label or count (section, figure and page numbers, dates, table figures) |
 | Logo | `<skill>/logo/` has SVG and PNG; `logo-on-dark` on dark, `logo-white` on brand green, `mark` for small spaces |
 | Area | about 70% neutral, 20% dark, 10% brand colour, with at most 3 brand-colour accents a page |
+| Figures | charts and images share one card with a numbered footer (图 1, 图 2); the cover graphic is drawn from the title by `scripts/motif.py` |
 
 The values above were filled in from `<skill>/tokens/tokens.json` when the skill was built. The full guidelines are `references/brand-guidelines.md`, rendered for people as `<skill>/MingfeiQ-brand-guidelines.pdf`.
 
@@ -57,11 +58,17 @@ The values above were filled in from `<skill>/tokens/tokens.json` when the skill
 These rules are why the documents don't read as machine-made. `mq.py` enforces the countable ones through `scripts/copy_lint.py`.
 
 - **Every number has a source.** Use the user's data, or compute it from tokens with `\{{contrast:a|b}}` or `\{{color.x.y}}`. When there's no real data, leave the chart or figure out. Never invent clients, cases, percentages or quotes, and never label anything 示例数据 or 仅供参考.
-- **Each title states the conclusion, or names the thing,** with a concrete noun or number. Don't write slogan shapes: two fragments ("三阶段方法，6 个月见效"), a colon reveal, or "不是……而是……".
+- **Each title states the conclusion, or names the thing,** with a concrete noun or number; a chart card's title too ("松烟对白底的对比度最高", not "图表色对比度"). Don't write slogan shapes: two fragments ("三阶段方法，6 个月见效"), a colon reveal, or "不是……而是……".
 - **Highlight sparingly.** `[[...]]` colours one word, and only in the cover title; content titles stay one colour. Kickers (small labels above a title) are optional, two or three a document at most, and never uppercase English.
 - **Write facts, not virtue words** (专业, 高效, 用心, 赋能, 闭环 …). The full banned list is in `copy_lint.py`.
 - **Only print contact details the user gave.** Don't invent a domain or an email, and don't end on a slogan; end on a next step or the contacts.
 - **Chinese typography:** a half-width space between Chinese and Latin text or numbers, and full-width Chinese punctuation.
+
+## Figures and the cover
+
+In a report, charts and images on their own line are numbered 图 1, 图 2 … in reading order, in the card footer, so the text can say 见图 2. Write an image as `![说明](file.png)` on its own line, with a blank line after it: the plain text in brackets is its caption and its alt text, and an image without it stops the build. The web version of a report has a 680 px text column with 880 px figures; add `toc: true` to the front matter only when the user wants a contents list beside it on wide screens.
+
+The cover graphic (the bottom of a report cover, the right panel of a deck cover) is drawn from the document title, so the same title always gives the same cover. Don't replace it with photos, gradients or generated images.
 
 ## Charts
 

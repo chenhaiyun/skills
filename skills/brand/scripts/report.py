@@ -4,6 +4,8 @@ Used through `mq.py report`. Front matter (optional, between --- lines at the to
   title: 企业 AI [[落地]]路线图     ([[...]] = highlighted in brand colour)
   subtitle / kicker / author / date / client
   footer: short title for the running footer (defaults to title)
+  toc: true                             web version only: a numbered contents list on the left of wide
+                                        screens (default false; the PDF never has one)
 
 Markdown extras:
   # Heading                              numbered section (01, 02 ...; new page in PDF)
@@ -12,6 +14,12 @@ Markdown extras:
   {"chart": "bar", "categories": [...], "series": [{"name": "...", "values": [...]}]}
   ```
   <div class="stats">...</div>           stat row (see templates/report/example-report.md)
+  ![说明](chart.png)                      an image on its own line: a figure card with its caption
+                                         (plain text: the caption is not Markdown)
+
+Charts and stand-alone images are numbered 图 1, 图 2 ... in reading order, in the card footer. An
+image's text in ![...] is both its caption and its alt text, so an image without one stops the build.
+The cover graphic is drawn from the title (scripts/motif.py): the same title gives the same cover.
 
 Build only sources you trust: HTML inside the Markdown (needed for blocks such as .stats) is
 copied into the output as written, scripts included. Images must be files in the report's folder.
@@ -31,6 +39,7 @@ from pathlib import Path
 
 import markdown
 
+import motif
 from brandlib import BRAND, load_tokens, logo_dir, token_placeholders
 from htmlkit import chart_slot, chromium, hl, page, strip_hl, wait_for_charts
 
@@ -92,21 +101,76 @@ def body_html(md_src: str, base: Path) -> tuple[str, bool]:
     out = md.convert(src)
     # local images become checked file:// URIs, so page() can verify them and the HTML can embed them
     out = re.sub(r'src="(?!(?:https?|data):)([^"]+)"', lambda m: f'src="{_local_image(m.group(1), base)}"', out)
-    return out, n_charts > 0
+    return number_figures(out), n_charts > 0
 
 
-def cover_html(meta: dict, mode: str) -> str:
+# a chart slot (md_in_html may spell the flag data-mq-chart="data-mq-chart"), or a paragraph of images only
+_FIGURES = re.compile(
+    r'<div class="mq-chart-slot" data-mq-chart(?:="[^"]*")?>\s*<script type="application/json">(?P<spec>.*?)</script>\s*</div>'
+    r'|<p>(?P<imgs>(?:\s*<img [^>]*>)+)\s*</p>', re.S)
+_IMG = re.compile(r"<img [^>]*>")
+_ALT = re.compile(r"""\balt=(["'])(.*?)\1""", re.S)
+
+
+def number_figures(body: str) -> str:
+    """Charts and stand-alone images become figures numbered 图 1, 图 2 ... in reading order.
+
+    A chart gets the number in its card footer; an image on its own line (or several, one per line) is
+    wrapped in the same card frame with the number and its ![caption] below. Every image needs a
+    caption, it is also the alt text: one without stops the build, wherever it sits.
+    """
+    from urllib.parse import unquote, urlparse
+
+    def name(img: str) -> str:
+        src = re.search(r"""\bsrc=(["'])(.*?)\1""", img)
+        return Path(unquote(urlparse(src.group(2)).path)).name if src else img[:60]
+
+    for img in _IMG.findall(body):
+        alt = _ALT.search(img)
+        if not alt or not alt.group(2).strip():
+            raise SystemExit(f"image {name(img)}: add a caption, ![说明]({name(img)}); it is the figure caption and the alt text")
+    # an image line followed straight by text becomes one paragraph and no figure: ask for the blank line
+    for m in re.finditer(r"<p>\s*(<img [^>]*>)\s*(?=[^<\s])", body):
+        raise SystemExit(f"image {name(m.group(1))}: leave a blank line after it, or it joins the next line's text "
+                         "and is not a figure")
+    n = 0
+
+    def number() -> str:
+        nonlocal n
+        n += 1
+        return f"图 {n}"
+
+    def figure(img: str) -> str:
+        return (f'<figure class="mq-figure"><div class="mq-figure-img">{img}</div>'
+                f'<figcaption><span class="fig-no">{number()}</span>{_ALT.search(img).group(2).strip()}</figcaption></figure>')
+
+    def repl(m):
+        if m.group("spec") is None:
+            return "".join(figure(img) for img in _IMG.findall(m.group("imgs")))
+        spec = json.loads(m.group("spec").replace("<\\/", "</"))
+        data = json.dumps({**spec, "figure": number()}, ensure_ascii=False).replace("</", "<\\/")
+        return f'<div class="mq-chart-slot" data-mq-chart><script type="application/json">{data}</script></div>'
+
+    return _FIGURES.sub(repl, body)
+
+
+def cover_html(meta: dict, mode: str, web: bool = False) -> str:
+    """The cover: logo, titles, meta, and the title-seeded motif across the bottom (A4 mm or web px)."""
+    seed, dark = meta.get("title", ""), mode == "dark"
+    # web: a wide cut for the 880 px cover and a narrow one for phones, so neither crops the marks
+    art = (motif.svg(seed, 880, 200, dark, cls="art art-wide") + motif.svg(seed, 390, 200, dark, cls="art art-narrow")
+           if web else motif.svg(seed, 210, 101, dark, cls="art"))
     logo = logo_dir() / ("logo-on-dark.svg" if mode == "dark" else "logo.svg")
     labels = {"client": "客户", "author": "作者", "date": "日期"}
-    meta_html = "<br>".join(f"<b>{labels[k]}</b>{html.escape(meta[k])}" for k in labels if meta.get(k))
+    meta_html = "<br>".join(f"<b>{labels[k]}</b>" + (f'<span class="num">{html.escape(meta[k])}</span>' if k == "date"
+                                                     else html.escape(meta[k])) for k in labels if meta.get(k))
     sub = f'<div class="subtitle">{hl(meta["subtitle"])}</div>' if meta.get("subtitle") else ""
     return (
         f'<section class="cover {mode}"{' data-theme="dark"' if mode == "dark" else ""}>'
         f'<img class="logo" src="{logo.as_uri()}" alt="MingfeiQ">'
         f'<div class="titles">' + (f'<div class="kicker">{html.escape(meta["kicker"])}</div>' if meta.get("kicker") else "") +
-        f'<h1>{hl(meta.get("title", "Untitled"))}</h1>{sub}</div><div class="band"></div>'
-        f'<img class="mark-big" src="{(logo_dir() / "mark-white.svg").as_uri()}" alt="">'
-        f'<div class="meta">{meta_html}</div></section>'
+        f'<h1>{hl(meta.get("title", "Untitled"))}</h1>{sub}</div>'
+        + (f'<div class="meta">{meta_html}</div>' if meta_html else "") + f"{art}</section>"
     )
 
 
@@ -117,9 +181,52 @@ def web_page(meta: dict, body: str, cover: str, charts: bool) -> str:
               f'<span>{html.escape(meta.get("kicker", ""))}</span></header>')
     footer = (f'<footer class="web-footer"><span>MingfeiQ</span>'
               f'<span>{html.escape(strip_hl(meta.get("footer") or title))}</span></footer>')
-    hero = cover_html(meta, cover) if cover != "none" else ""
-    return page(title, f"{header}{hero}<main>{body}</main>{footer}", [REPORT_CSS], inline=True, charts=charts,
+    hero = cover_html(meta, cover, web=True) if cover != "none" else ""
+    nav = script = ""
+    if wants_toc(meta):
+        body, nav = contents(body)
+        script = TOC_SCRIPT  # after <main>, so the headings exist when it runs
+    return page(title, f"{header}{hero}{nav}<main>{body}</main>{footer}{script}", [REPORT_CSS], inline=True, charts=charts,
                 body_attrs='class="mq-web"', description=meta.get("subtitle", ""))
+
+
+TOC_SCRIPT = """<script>
+(() => {
+  const links = new Map([...document.querySelectorAll('.web-toc a')].map(a => [a.hash.slice(1), a]));
+  const seen = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    links.forEach(a => a.removeAttribute('aria-current'));
+    links.get(e.target.id)?.setAttribute('aria-current', 'true');
+  }), { rootMargin: '0px 0px -70% 0px' });
+  links.forEach((_, id) => { const h = document.getElementById(id); if (h) seen.observe(h); });
+})();
+</script>"""
+
+
+def wants_toc(meta: dict) -> bool:
+    toc = meta.get("toc", "false")
+    if toc not in ("true", "false"):
+        raise SystemExit(f"front matter toc: write true or false; got {toc!r}")
+    return toc == "true"
+
+
+def contents(body: str) -> tuple[str, str]:
+    """Give each numbered section (h1) an id, unless it has one, and build the web version's contents list."""
+    items = []
+
+    def repl(m):
+        attrs, inner = m.group(1), m.group(2)
+        hid = re.search(r'\bid="([^"]+)"', attrs)
+        hid = hid.group(1) if hid else f"s{len(items) + 1}"
+        # the heading is already HTML: drop its tags and keep its entities as they are
+        items.append((hid, re.sub(r"<[^>]+>", "", inner).strip()))
+        return m.group(0) if 'id="' in attrs else f'<h1 id="{hid}"{attrs}>{inner}</h1>'
+
+    body = re.sub(r"<h1((?:\s[^>]*)?)>(.*?)</h1>", repl, body, flags=re.S)
+    if not items:
+        raise SystemExit("front matter toc: true, but the report has no # sections to list")
+    links = "".join(f'<a href="#{hid}"><b>{i:02d}</b>{t}</a>' for i, (hid, t) in enumerate(items, 1))
+    return body, f'<nav class="web-toc" aria-label="目录">{links}</nav>'
 
 
 def header_footer(meta: dict) -> tuple[str, str]:
@@ -133,13 +240,15 @@ def header_footer(meta: dict) -> tuple[str, str]:
     header = (f'<div style="{base}padding-bottom:3mm;border-bottom:0.5px solid {t["light"]["border"]}">'
               f'{logo_svg}<span>{html.escape(meta.get("kicker", ""))}</span></div>')
     footer = (f'<div style="{base}"><span>{footer_title}</span>'
-              f'<span style="color:{t["brand"]["primary-text"]}"><span class="pageNumber"></span>'
+              f'<span style="color:{t["brand"]["primary-text"]};font-family:{tokens["font"]["mono"]["stack"]}">'
+              f'<span class="pageNumber"></span>'
               f' / <span class="totalPages"></span></span></div>')
     return header, footer
 
 
 def build(md_path: Path, out_base: Path, formats: set[str], cover: str = "light") -> list[Path]:
     meta, md_src = parse_front_matter(token_placeholders(md_path.read_text(encoding="utf-8")))
+    wants_toc(meta)  # a bad value stops a PDF-only build too
     body, charts = body_html(md_src, md_path.parent)
     out_base.parent.mkdir(parents=True, exist_ok=True)
     written = []
