@@ -31,6 +31,59 @@ export function isIgnoredDirName(name) {
   return name.startsWith(".") || IGNORED_DIRS.has(name);
 }
 
+// A directory holding one of these, outside any git repository, is a copied or unpacked source tree
+// (a repo extracted into /tmp, say). Its hundreds of docs and images are inputs, not something an agent made.
+export const PROJECT_MANIFESTS = ["package.json", "pyproject.toml", "setup.py", "go.mod", "Cargo.toml", "pom.xml"];
+
+// A web page saved from a site: it names its address on the web, and loads styles or scripts from the
+// site's root ("/_next/static/…"). Those were never downloaded, so it can't be shown as it looked.
+const PAGE_ADDRESS = /^<(?:link\b[^>]*\brel=["']?canonical\b|meta\b[^>]*\bproperty=["']?og:url\b)[^>]*["'=]https?:\/\//i;
+const ROOT_RESOURCE = /^<(?:link|script|img)\b[^>]*\s(?:href|src)=["']?\/(?!\/)/i;
+
+/** Whether html text is a page saved from a website (see PAGE_ADDRESS and ROOT_RESOURCE). */
+export function isSavedWebPage(html) {
+  const tags = html.match(/<(?:link|meta|script|img)\b[^>]*>/gi) ?? [];
+  return tags.some((t) => PAGE_ADDRESS.test(t)) && tags.some((t) => ROOT_RESOURCE.test(t));
+}
+
+/** The nearest directory above absPath, below its watch root, that holds a project manifest; or null. */
+export async function projectCopyDir(absPath, roots = []) {
+  const top = roots.map((r) => r.path).filter((r) => absPath.startsWith(r.endsWith(path.sep) ? r : r + path.sep))
+    .sort((a, b) => b.length - a.length)[0] ?? path.parse(absPath).root;
+  for (let dir = path.dirname(absPath); dir !== top && dir.startsWith(top); dir = path.dirname(dir)) {
+    for (const m of PROJECT_MANIFESTS) {
+      try {
+        await fs.access(path.join(dir, m));
+        return dir;
+      } catch {
+        // not here
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Why a file is downloaded or copied material rather than an artifact, or null. inRepo: the file is
+ * inside a git repository, where a manifest is just the project's own.
+ */
+export async function notMadeHere(absPath, type, { inRepo, roots }) {
+  if (type === "html") {
+    const fh = await fs.open(absPath);
+    try {
+      const { buffer, bytesRead } = await fh.read(Buffer.alloc(512 * 1024), 0, 512 * 1024, 0);
+      if (isSavedWebPage(buffer.toString("utf8", 0, bytesRead))) return "saved web page";
+    } finally {
+      await fh.close();
+    }
+  }
+  if (!inRepo) {
+    const dir = await projectCopyDir(absPath, roots);
+    if (dir) return `in a project copy outside git (${dir})`;
+  }
+  return null;
+}
+
 export function machineName(name) {
   const m = String(name).trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
   if (!m) throw new Error(`invalid machine name: ${JSON.stringify(name)}`);

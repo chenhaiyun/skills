@@ -47,3 +47,42 @@ test("walk finds artifacts, honours depth, ignores dirs and old files", async ()
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("isSavedWebPage: a page saved from a site, not one an agent wrote", async () => {
+  const { isSavedWebPage } = await import("../lib/rules.mjs");
+  const saved = `<html><head><link rel="stylesheet" href="/_next/static/a.css"><link rel="canonical" href="https://www.example.com/research/x"/></head></html>`;
+  assert.equal(isSavedWebPage(saved), true);
+  assert.equal(isSavedWebPage(`<meta property="og:url" content="https://example.com/a"><script src="/app.js"></script>`), true);
+  // its own address but self-contained: an agent's page can say where it will be published
+  assert.equal(isSavedWebPage(`<link rel="canonical" href="https://example.com/a"><link rel="stylesheet" href="style.css">`), false);
+  // root-relative resources but no address on the web: an agent's page for a local server
+  assert.equal(isSavedWebPage(`<link rel="stylesheet" href="/style.css"><img src="/a.png">`), false);
+  // protocol-relative is not root-relative
+  assert.equal(isSavedWebPage(`<link rel="canonical" href="https://e.com/"><script src="//cdn.e.com/a.js"></script>`), false);
+  assert.equal(isSavedWebPage(`<p>link rel=canonical href=https://e.com and src="/x"</p>`), false);
+});
+
+test("notMadeHere: saved web pages and project copies outside git", async () => {
+  const { notMadeHere } = await import("../lib/rules.mjs");
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-copy-"));
+  try {
+    const roots = [{ path: dir }];
+    const w = async (p, s = "x") => { await fs.mkdir(path.dirname(path.join(dir, p)), { recursive: true }); await fs.writeFile(path.join(dir, p), s); return path.join(dir, p); };
+    await w("repo-src/package.json", "{}");
+    const deep = await w("repo-src/docs/guide/intro.md");
+    const report = await w("report/summary.md");
+    const page = await w("pages/a.html", `<link rel="canonical" href="https://e.com/a"><script src="/_next/x.js"></script>`);
+    const own = await w("report/index.html", "<h1>hi</h1>");
+    assert.match(await notMadeHere(deep, "md", { inRepo: false, roots }), /^in a project copy outside git \(.*repo-src\)$/);
+    assert.equal(await notMadeHere(deep, "md", { inRepo: true, roots }), null); // a manifest inside a repo is the project's own
+    assert.equal(await notMadeHere(report, "md", { inRepo: false, roots }), null);
+    assert.equal(await notMadeHere(page, "html", { inRepo: false, roots }), "saved web page");
+    assert.equal(await notMadeHere(page, "html", { inRepo: true, roots }), "saved web page");
+    assert.equal(await notMadeHere(own, "html", { inRepo: false, roots }), null);
+    // the watch root itself holding a manifest doesn't make everything under it a copy
+    await w("package.json", "{}");
+    assert.equal(await notMadeHere(report, "md", { inRepo: false, roots }), null);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

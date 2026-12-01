@@ -119,9 +119,13 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 1. 扩展名在上面的类型表里，大小在 1 B 到 500 MB 之间。
 2. 相对监控根目录的路径里，没有以 `.` 开头的目录，也没有这些目录：`node_modules`、`__pycache__`、`venv`、`dist`、`build`、`out`、`coverage`、`target`、`site-packages`、`playwright-report`、`test-results`、`frames`（视频渲染逐帧输出的图片，一次几千张）。
 3. 如果在 git 仓库里，`git ls-files --error-unmatch` 判定它没被跟踪。
-4. 文件写完 5 秒内不再变化，才算写完了。
-5. `sha256` 和索引里记录的不一样，才算有新内容。内容没变就不上传。
-6. 文件的 mtime 不早于 watcher 安装时间，或者是 `backfill` 指定的起始时间。watcher 重启后，会补上停机期间新产生的文件。
+4. 不是下载或拷贝来的材料：
+   - 不是从网站存下来的网页：网页里写了自己的网址（`<link rel="canonical">` 或 `og:url`），又从网站根目录加载样式、脚本或图片（`/_next/static/…`）。这些资源没有一起下载，归档后也显示不出原样。
+   - 不在 git 仓库外的项目副本里：从文件所在目录往上找，直到监控根目录（不含根目录本身），哪一层有 `package.json`、`pyproject.toml`、`setup.py`、`go.mod`、`Cargo.toml` 或 `pom.xml`，就算解压或拷贝来的源码。
+   - `artifacts upload` 不受这一条限制。
+5. 文件写完 5 秒内不再变化，才算写完了。
+6. `sha256` 和索引里记录的不一样，才算有新内容。内容没变就不上传。
+7. 文件的 mtime 不早于 watcher 安装时间，或者是 `backfill` 指定的起始时间。watcher 重启后，会补上停机期间新产生的文件。
 
 ## 找到触发产物的需求
 
@@ -190,7 +194,7 @@ pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc �
 | `artifacts install [--machine 名字] [--root 目录]… [--region] [--stack]` | 每台机器跑一次。把运行文件装到 `~/.local/share/artifacts`，写 `~/.config/artifacts/config.json`，装后台服务，建 `~/.local/bin/artifacts`。检查能不能访问 stack，访问不了就给出挂哪个 policy 的指引 |
 | `artifacts status` | 服务状态、配置、访问地址、本机已归档的数量 |
 | `artifacts backfill [--days 30] [--yes]` | 不加 `--yes` 只列数量和总大小，加了才上传 |
-| `artifacts upload <文件>…` | 手动上传，规则同上，但跳过 mtime 检查 |
+| `artifacts upload <文件>…` | 手动上传，规则同上，但跳过 mtime 检查和第 4 条 |
 | `artifacts note <文件> <文字>` | 给已经归档的文件补一段说明，会被搜索 |
 | `artifacts search <关键词> [--project] [--machine] [--type] [--json]` | 搜索所有机器的产物，打印预览链接 |
 | `artifacts url <文件>` | 打印这个文件的预览链接 |

@@ -5,7 +5,7 @@ description: Archive of every agent artifact (md, html, pdf, pptx, docx, xlsx, i
 
 # artifacts
 
-On each installed machine a background watcher uploads new and changed artifacts on its own: files git doesn't track, under `~/.t3/worktrees`, `~/.codex/worktrees`, `/tmp` and the top level of `~`. You never upload by hand to make something archived. Each entry records the session's human prompt and a Bedrock-written title, description and tags, so plain-language searches hit.
+On each installed machine a background watcher uploads new and changed artifacts on its own: files git doesn't track (minus web pages saved from a site and files in a project copy outside git), under `~/.t3/worktrees`, `~/.codex/worktrees`, `/tmp` and the top level of `~`. You never upload by hand to make something archived. Each entry records the session's human prompt and a Bedrock-written title, description and tags, so plain-language searches hit.
 
 The CLI is `artifacts` (installed to `~/.local/bin`). If it is missing, the machine isn't set up: see **Setting up**.
 
