@@ -78,7 +78,8 @@ a:active { opacity: .72; }
 .content { left: 72px; right: 72px; top: 262px; bottom: 92px; }
 
 /* ---------------------------------------------------------------- cover */
-.t-cover .panel { right: 0; top: 0; bottom: 0; width: 461px; background: var(--mq-primary-500); color: var(--mq-on-primary); }
+.t-cover .cover-art { right: 0; top: 0; width: 461px; }  /* scripts/motif.py, seeded by the cover title */
+.t-cover .panel { right: 0; bottom: 0; width: 461px; height: 150px; background: var(--mq-primary-500); color: var(--mq-on-primary); }
 .t-cover .logo { left: 72px; top: 58px; height: 33px; }
 .t-cover .main { left: 72px; top: 226px; width: 660px; }
 .t-cover .main .k { color: var(--mq-primary); }

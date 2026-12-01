@@ -17,12 +17,13 @@ from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
-from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
 sys.path.insert(0, str(Path(__file__).parent))
+import motif  # noqa: E402
 from brandlib import contrast, load_tokens, logo_dir, width  # noqa: E402
 from htmlkit import ChartRenderer, normalize_chart  # noqa: E402
 
@@ -149,6 +150,26 @@ def rect(slide, x, y, w, h, fill, line=None, shape=MSO_SHAPE.RECTANGLE):
     return s
 
 
+def draw_motif(slide, seed: str, x0: float, y0: float, w: float, h: float, dark: bool):
+    """motif.shapes() as native shapes, in inches, so the PPT cover matches the HTML and PDF one."""
+    for sh in motif.shapes(seed, w, h, dark):
+        if sh[0] == "rect":
+            _, x, y, rw, rh, fill = sh
+            rect(slide, x0 + x, y0 + y, rw, rh, fill)
+        elif sh[0] == "line":
+            _, x1, y1, x2, y2, stroke, lw = sh
+            ln = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(x0 + x1), Inches(y0 + y1),
+                                            Inches(x0 + x2), Inches(y0 + y2))
+            ln.line.color.rgb = rgb(stroke); ln.line.width = Pt(lw * 72)
+        else:
+            pts = [(int(Inches(x0 + px)), int(Inches(y0 + py))) for px, py in sh[1]]
+            fb = slide.shapes.build_freeform(*pts[0], scale=1.0)
+            fb.add_line_segments(pts[1:], close=True)
+            shp = fb.convert_to_shape()
+            shp.fill.solid(); shp.fill.fore_color.rgb = rgb(sh[2])
+            shp.line.fill.background(); shp.shadow.inherit = False
+
+
 def background(slide, color):
     bg = slide.background.fill
     bg.solid(); bg.fore_color.rgb = rgb(color)
@@ -199,7 +220,10 @@ def s_cover(deck, d, idx):
     th = DARK
     s = deck.new(th)
     pw = SW * LAY["cover-panel-ratio"]
-    rect(s, SW - pw, 0, pw, SH, C["brand"]["primary"])
+    strip = 150 / 96 if d.get("panel_text") else 0  # the solid strip that carries panel_text (deck_html.py)
+    draw_motif(s, strip_marks(d["title"]), SW - pw, 0, pw, SH - strip, dark=True)
+    if strip:
+        rect(s, SW - pw, SH - strip, pw, strip, C["brand"]["primary"])
     picture_h(s, th["logo"], MX, 0.6, 0.34)
     lw = SW - pw - MX - 0.6
     if d.get("kicker"):
