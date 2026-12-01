@@ -14,7 +14,7 @@
 
 | # | 决定 |
 |---|---|
-| 采集 | 每台机器一个常驻 watcher（Linux 用 systemd user service，macOS 用 launchd），不依赖 agent 的 hook，所以脚本生成的文件（ffmpeg 出的 mp4、soffice 出的 pdf）也能收到 |
+| 采集 | 每台机器一个常驻 watcher（Linux 用 systemd user service，macOS 用 launchd），不依赖 agent 的 hook，所以脚本生成的文件（ffmpeg 出的 mp4、soffice 出的 pdf）也能收到。直接用 `fs.watch`，不给每个文件留状态：Linux 每个目录一个 inotify watch，macOS 每个根目录一个递归 FSEvents watch |
 | 收哪些 | 只收 git 没跟踪的文件，包括被 ignore 的和根本不在仓库里的。已提交的文件本来就在 git 里，不重复存 |
 | 目录 | 默认盯 `~/.t3/worktrees`、`~/.codex/worktrees`、`/tmp`（都递归）和 `~`（只看这一层），可以追加。符号链接不跟随 |
 | 类型 | md、markdown、html、htm、pdf、pptx、docx、xlsx、png、jpg、jpeg、gif、webp、svg、mp4、mov、webm，单个文件最大 500 MB |
@@ -57,6 +57,7 @@
 | 资源 | 说明 |
 |---|---|
 | `AWS::S3::Bucket` | 名字 `artifacts-<account>-<region>`；开版本控制，阻止公开访问，SSE-S3，7 天后清理没传完的分片；`DeletionPolicy: Retain`，删 stack 也不删数据 |
+| `AWS::S3::BucketPolicy` | 拒绝非 HTTPS 访问；允许 `lambda.amazonaws.com` 读 `code/web.zip`，用 `aws:SourceArn` 限定为这个函数的 Revision。Lambda 建 Revision 时会检查这条权限，所以 Revision 要等 bucket policy 建好 |
 | `AWS::IAM::Role` | Web Function 执行角色：写日志，对 bucket 只读（GetObject、ListBucket、ListBucketVersions） |
 | `AWS::IAM::ManagedPolicy` | 开发机写入用的最小权限：读 bucket，只能写 `files/`、`previews/`、`index/`（写不了 `code/`），调 Bedrock，读这个 stack。挂到其它机器的角色或用户上 |
 | `AWS::Lambda::WebFunction` | `artifacts` |
@@ -116,7 +117,7 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 一个文件同时满足下面几条才会上传：
 
 1. 扩展名在上面的类型表里，大小在 1 B 到 500 MB 之间。
-2. 相对监控根目录的路径里，没有以 `.` 开头的目录，也没有这些目录：`node_modules`、`__pycache__`、`venv`、`dist`、`build`、`out`、`coverage`、`target`、`site-packages`、`playwright-report`、`test-results`。
+2. 相对监控根目录的路径里，没有以 `.` 开头的目录，也没有这些目录：`node_modules`、`__pycache__`、`venv`、`dist`、`build`、`out`、`coverage`、`target`、`site-packages`、`playwright-report`、`test-results`、`frames`（视频渲染逐帧输出的图片，一次几千张）。
 3. 如果在 git 仓库里，`git ls-files --error-unmatch` 判定它没被跟踪。
 4. 文件写完 5 秒内不再变化，才算写完了。
 5. `sha256` 和索引里记录的不一样，才算有新内容。内容没变就不上传。
@@ -133,7 +134,8 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 
 - 出现了绝对路径或 `~/` 路径。
 - 出现了相对路径，且按调用的 cwd、命令里的 `cd <目录>` 解析后指向这个文件。
-- 命令里的 `W=/some/dir` 这类变量赋值展开以后，满足上面两条之一。
+- 命令里的 `W=/some/dir`、`W=$PWD/out` 这类变量赋值展开以后，满足上面两条之一。`$PWD` 是命令执行时的目录。
+- 复制或移动到它所在的目录：命令里同时出现了文件名和它所在目录的路径，例如 `cp /tmp/a.pptx /w/out/`。目录要正好是它所在的那一层，`/w/out/sub/` 不算。
 
 只看记录时间不晚于文件 mtime 加 5 秒的调用，因为之后才 `ls`、`cat` 它的调用不可能是产生它的那次。所有会话里取时间最晚的那次调用，再往前找最近一条真人消息作为 `prompt`，截断到 500 字。
 
