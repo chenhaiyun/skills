@@ -4,9 +4,8 @@ import { pipeline } from 'node:stream/promises';
 import { mergeIndexes, search } from '../lib/search.mjs';
 import { clearCookie, COOKIE, parseCookies, safeNext, sessionCookie, sessionKey, signSession, verifyPassword, verifySession } from './auth.mjs';
 import { listPage, loginPage, markdownPage, notFoundPage, viewPage } from './pages.mjs';
-import { contentType, isActive, isMarkdown, isVideo, LARGE_BYTES, safeKey, SANDBOX_CSP } from './util.mjs';
+import { contentType, isActive, isMarkdown, isVideo, LARGE_BYTES, MD_RENDER_MAX, safeKey, SANDBOX_CSP } from './util.mjs';
 
-const MD_RENDER_MAX = 2 * 1024 * 1024;
 const PRESIGN_SECONDS = 300;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 10;

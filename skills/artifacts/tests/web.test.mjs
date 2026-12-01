@@ -133,6 +133,13 @@ describe('pages', () => {
   test('the list page script embeds no unescaped markup', () => {
     const script = listPage().split('<script>')[1].split('</script>')[0];
     assert.ok(!script.includes('<!--') && !/<\/script/i.test(script));
+    assert.doesNotThrow(() => new Function(script), 'the script parses');
+  });
+
+  test('list covers frame md and html with scripts only: no popups, forms or modals from a card', () => {
+    const script = listPage().split('<script>')[1].split('</script>')[0];
+    assert.match(script, /setAttribute\('sandbox','allow-scripts'\)/);
+    assert.match(script, /const MD_RENDER_MAX=2097152;/);
   });
 
   test('viewPage previews each type', () => {
@@ -302,7 +309,7 @@ describe('app', () => {
     const data = await r.json();
     assert.equal(data.total, 1);
     assert.equal(data.items[0].key, 'files/devbox/tmp/a.md');
-    assert.ok(data.items[0].excerpt.length <= 400);
+    assert.equal('excerpt' in data.items[0], false);
     const all = await (await get('/api/search?machine=mac&limit=abc')).json();
     assert.equal(all.total, 1);
     assert.deepEqual(all.facets.machine, { devbox: 4, mac: 1 });

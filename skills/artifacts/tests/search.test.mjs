@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mergeIndexes, rank, search, tokenize, EXCERPT_CHARS } from '../lib/search.mjs';
+import { mergeIndexes, rank, search, tokenize } from '../lib/search.mjs';
 
 const entry = (o) => ({
   key: `files/${o.machine ?? 'devbox'}${o.path}`,
@@ -86,13 +86,15 @@ test('filters by machine, project and type; facets ignore their own filter', () 
   assert.deepEqual(search(all, { q: '架构', type: 'md' }).facets.type, { html: 1, md: 1 });
 });
 
-test('paginates and keeps only the start of the excerpt', () => {
+test('paginates and leaves the excerpt out of items', () => {
   const all = mergeIndexes(docs);
   const page = search(all, { offset: 1, limit: 1 });
   assert.equal(page.total, 3);
   assert.equal(page.items.length, 1);
   assert.equal(page.items[0].name, 'notes.md');
-  const long = { key: 'files/m/l.md', name: 'l.md', path: '/l.md', machine: 'm', type: 'md', excerpt: '长'.repeat(EXCERPT_CHARS + 50) };
-  assert.equal(search([long]).items[0].excerpt, '长'.repeat(EXCERPT_CHARS));
-  assert.equal(long.excerpt.length, EXCERPT_CHARS + 50, 'the index entry itself is not changed');
+  const doc = { key: 'files/m/l.md', name: 'l.md', path: '/l.md', machine: 'm', type: 'md', excerpt: '正文里的词' };
+  const hit = search([doc], { q: '正文里' });
+  assert.equal(hit.total, 1, 'the excerpt is still searched');
+  assert.equal('excerpt' in hit.items[0], false);
+  assert.equal(doc.excerpt, '正文里的词', 'the index entry itself is not changed');
 });
