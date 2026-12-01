@@ -175,10 +175,15 @@ pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc �
 - 产物内容不可信，因为 `/tmp` 里可能有下载来的文件，所以产物里的脚本不能以本站身份运行。
   - html、htm、svg 和渲染后的 md 都带 `Content-Security-Policy: sandbox allow-scripts allow-popups allow-forms allow-modals`，预览 iframe 也加 `sandbox`。
   - 沙箱里的页面加载同目录的相对图片时算跨站请求，所以 cookie 用 `SameSite=None`。因此任何 GET 路由都不能改状态。
-- `GET /api/search?q=&machine=&project=&type=&offset=&limit=`：返回命中的条目（不含 `excerpt`）和各筛选项的计数。`index/*.json` 按 ETag 缓存。
+- `GET /api/search?q=&machine=&project=&type=&offset=&limit=`：返回命中的条目（`excerpt` 只带前 400 字，给卡片封面用）和各筛选项的计数。`index/*.json` 按 ETag 缓存。
   - 搜索规则：按空格拆成多个词，每个词都要在某个字段里出现（不区分大小写，按子串匹配，中文也能搜）。
   - 排序：标题或文件名命中的排前面，其次是描述和标签命中的，同一档里新的在前。
-- `GET /view/<key>`：标题、描述、需求原话、元数据、历史版本列表，下面是预览区。
+- `GET /`：列表页。顶部一句话标题，下面是深色的类型方块（带数量，点一下按类型筛选），再下面是机器、项目筛选和搜索框，然后是三栏卡片。没有筛选和搜索时，第一张卡横跨两栏。
+  - 卡片从上到下：类型 · 时间 · 项目或机器、封面、标题、描述、需求原话（一行）、派生步骤的错误。
+  - 封面：图片和视频直接显示；md 和 html 显示 `excerpt` 的开头，像一页纸；pdf 和 office 显示扩展名和文件名。
+- `GET /static/…`：字体和 logo，不用登录，带 `Access-Control-Allow-Origin: *`，沙箱里的 md 页面也能用这些字体。
+- 外观用 MingfeiQ brand 的颜色和字体（`skills/brand/tokens/tokens.json`）：Space Grotesk、Inter 和 JetBrains Mono 只取拉丁字符子集，转成 woff2 放在 `web/static/fonts/`；中文用系统字体。
+- `GET /view/<key>`：标题、描述、下载按钮和标签；下面左边是预览区，右边一栏依次是需求原话、补充说明、详情、历史版本。
   - md：iframe 打开 `/files/<key>?render=md`，在沙箱里渲染。
   - html、pdf：iframe 打开 `/files/<key>`。
   - office 文件：iframe 打开 PDF 预览；没有预览就只给下载链接。

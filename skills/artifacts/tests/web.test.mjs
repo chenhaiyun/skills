@@ -157,7 +157,7 @@ describe('pages', () => {
     ];
     const page = viewPage({ entry: base, versions, versionId: 'v1id' });
     assert.ok(page.includes('版本 3（最新）') && page.includes('版本 1'));
-    assert.match(page, /<li class="cur">版本 1/);
+    assert.match(page, /<li class="cur"><span class="vn">版本 1</);
     assert.ok(page.includes(`<iframe ${SANDBOX_ATTR} src="/files/files/m/tmp/a.html?v=v1id"`));
     assert.ok(!/>[^<]*v2id/.test(page), 'version id only appears inside URLs');
   });
@@ -280,6 +280,17 @@ describe('app', () => {
     assert.equal((await post('nope')).status, 401, 'success reset the count');
   });
 
+  test('/static serves the fonts and logos without a session, with CORS for the sandboxed md page', async () => {
+    const font = await fetch(base + '/static/fonts/Inter-Regular.woff2');
+    assert.equal(font.status, 200);
+    assert.equal(font.headers.get('content-type'), 'font/woff2');
+    assert.equal(font.headers.get('access-control-allow-origin'), '*');
+    assert.equal((await fetch(base + '/static/logo.svg')).headers.get('content-type'), 'image/svg+xml');
+    for (const p of ['/static/fonts/OFL-Inter.txt', '/static/../app.mjs', '/static/nothere.woff2']) {
+      assert.equal((await fetch(base + p, { redirect: 'manual' })).status, 302, p); // not static: asks for a login
+    }
+  });
+
   test('logout clears the cookie', async () => {
     const r = await fetch(base + '/logout', { method: 'POST', redirect: 'manual', headers: { cookie } });
     assert.equal(r.status, 303);
@@ -291,7 +302,7 @@ describe('app', () => {
     const data = await r.json();
     assert.equal(data.total, 1);
     assert.equal(data.items[0].key, 'files/devbox/tmp/a.md');
-    assert.ok(!('excerpt' in data.items[0]));
+    assert.ok(data.items[0].excerpt.length <= 400);
     const all = await (await get('/api/search?machine=mac&limit=abc')).json();
     assert.equal(all.total, 1);
     assert.deepEqual(all.facets.machine, { devbox: 4, mac: 1 });
