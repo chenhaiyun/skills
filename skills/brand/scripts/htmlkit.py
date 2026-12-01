@@ -227,7 +227,7 @@ _OVERFLOW_JS = """() => {
       const bleed = c.matches('.mq-figure, .mq-chart-slot');
       const left = inL + (bleed ? Math.min(0, px(cs.marginLeft)) : 0) - 1, right = inR - (bleed ? Math.min(0, px(cs.marginRight)) : 0) + 1;
       // a transform (a deliberately stretched logo) moves the drawing, not the layout: compare its layout width
-      const over = cs.transform !== 'none' ? c.offsetWidth > right - left : b.left < left || b.right > right;
+      const over = cs.transform !== 'none' ? (c.offsetWidth ?? b.width) > right - left : b.left < left || b.right > right;
       if (over) {
         const name = c.tagName.toLowerCase() + (typeof c.className === 'string' && c.className.trim() ? '.' + c.className.trim().split(/\\s+/).join('.') : '');
         const what = c.getAttribute('alt') || (c.textContent || '').trim().slice(0, 40);
@@ -246,7 +246,7 @@ def check_overflow(pg, where: str) -> None:
     if bad:
         raise SystemExit(f"{where}: wider than the column\n  " + "\n  ".join(bad) +
                          "\n  Draw figures at the column width, don't add CSS that widens a block past it, and break up"
-                         " text that can't wrap (a long URL in a table cell: give it link text).")
+                         " text that can't wrap (a long URL or path in a table cell: shorten it or give it link text).")
 
 
 def _chart_errors(pg) -> None:
