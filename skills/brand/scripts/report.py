@@ -108,10 +108,22 @@ def body_html(md_src: str, base: Path) -> tuple[str, bool]:
 
 
 def pixel_width(f: Path) -> int | None:
-    """Width in pixels of a PNG, GIF, WebP or JPEG, read from its header; None for an SVG."""
+    """Width in pixels of a PNG, GIF, WebP or JPEG, read from its header; None for an SVG.
+
+    The stored width: a photo whose EXIF turns it on its side shows as wide as it is stored tall.
+    """
     if f.suffix.lower() == ".svg":
         return None
+    if not f.is_file():
+        raise SystemExit(f"missing {f}")
     b = f.read_bytes()
+    w = _header_width(b)
+    if not w:
+        raise SystemExit(f"image {f.name}: can't read its size; is it a valid {f.suffix.lstrip('.').upper()} file?")
+    return w
+
+
+def _header_width(b: bytes) -> int | None:
     if b[:8] == b"\x89PNG\r\n\x1a\n" and b[12:16] == b"IHDR":
         return int.from_bytes(b[16:20], "big")
     if b[:6] in (b"GIF87a", b"GIF89a"):
@@ -133,7 +145,7 @@ def pixel_width(f: Path) -> int | None:
             if 0xC0 <= m <= 0xCF and m not in (0xC4, 0xC8, 0xCC):  # a start-of-frame segment
                 return int.from_bytes(b[i + 7:i + 9], "big")
             i += 2 if m == 0x01 or 0xD0 <= m <= 0xD7 else 2 + int.from_bytes(b[i + 2:i + 4], "big")
-    raise SystemExit(f"image {f.name}: can't read its size; is it a valid {f.suffix.lstrip('.').upper()} file?")
+    return None
 
 
 # a chart slot (md_in_html may spell the flag data-mq-chart="data-mq-chart"), or a paragraph of images only
@@ -177,7 +189,9 @@ def number_figures(body: str) -> str:
         src = re.search(r"""\bsrc=(["'])(file://.*?)\1""", img)
         px = pixel_width(Path(unquote(urlparse(src.group(2)).path))) if src else None
         if px:  # shown at most half its pixel width: a 2x image fills the card, a smaller one stays sharp
-            img = img.replace("<img ", f'<img style="max-width: min(100%, {px / 2:g}px)" ', 1)
+            cap = f"max-width: min(100%, {px / 2:g}px)"
+            img = (re.sub(r'\bstyle="', f'style="{cap}; ', img, count=1) if re.search(r'\bstyle="', img)
+                   else img.replace("<img ", f'<img style="{cap}" ', 1))
         return (f'<figure class="mq-figure"><div class="mq-figure-img">{img}</div>'
                 f'<figcaption><span class="fig-no">{number()}</span>{_ALT.search(img).group(2).strip()}</figcaption></figure>')
 

@@ -282,22 +282,45 @@ class Figures(unittest.TestCase):
         self.assertIn('<img style="max-width: min(100%, 400px)" alt="窄"', body)
         self.assertNotIn('style="max-width: min(100%, ', body.split('alt="矢量"')[0].rsplit("<img", 1)[1])
 
+    def test_pdf_page_still_embeds_svg_figures(self):
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "d.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"><text font-family="Inter">x</text></svg>')
+            (Path(td) / "p.png").write_bytes(png())
+            body = f'<img src="{(Path(td) / "d.svg").as_uri()}"><img src="{(Path(td) / "p.png").as_uri()}">'
+            out = htmlkit.page("t", body, [], inline=False, charts=False)
+        self.assertIn('src="data:image/svg+xml;base64,', out)
+        self.assertIn(f'src="{(Path(td) / "p.png").as_uri()}"', out)  # a linked page keeps linking bitmaps
+
+    def test_user_style_on_an_image_is_kept(self):
+        import report
+
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "a.png").write_bytes(png(1000))
+            body, _ = report.body_html('![甲](a.png){style="max-height: 200px"}\n', Path(td))
+        self.assertIn('style="max-width: min(100%, 500px); max-height: 200px"', body)
+        self.assertEqual(body.count("style="), 1)
+
     def test_pixel_width_reads_each_bitmap_format(self):
         import report
 
         jpeg = (b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
                 b"\xff\xff\xc2\x00\x11\x08\x01\x2c\x02\x58\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01")
+        vp8 = b"RIFF\x00\x00\x00\x00WEBPVP8 \x00\x00\x00\x00\x00\x00\x00\x9d\x01\x2a\xd2\x04\x10\x00"
+        vp8l = b"RIFF\x00\x00\x00\x00WEBPVP8L\x00\x00\x00\x00\x2f" + (1233).to_bytes(4, "little")
         files = {"a.png": png(1234), "a.gif": b"GIF89a\xd2\x04\x10\x00", "a.jpg": jpeg,
-                 "a.webp": b"RIFF\x00\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x00\x00\x00\x00\xd1\x04\x00\x0f\x00\x00"}
+                 "a.webp": b"RIFF\x00\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x00\x00\x00\x00\xd1\x04\x00\x0f\x00\x00",
+                 "b.webp": vp8, "c.webp": vp8l}
         with tempfile.TemporaryDirectory() as td:
             for name, data in files.items():
                 (Path(td) / name).write_bytes(data)
             self.assertEqual({n: report.pixel_width(Path(td) / n) for n in files},
-                             {"a.png": 1234, "a.gif": 1234, "a.jpg": 600, "a.webp": 1234})
+                             {"a.png": 1234, "a.gif": 1234, "a.jpg": 600, "a.webp": 1234, "b.webp": 1234, "c.webp": 1234})
             self.assertIsNone(report.pixel_width(Path(td) / "x.svg"))
             (Path(td) / "bad.png").write_bytes(b"not a png")
-            with self.assertRaises(SystemExit):
-                report.pixel_width(Path(td) / "bad.png")
+            (Path(td) / "cut.png").write_bytes(png()[:16])
+            for name in ("bad.png", "cut.png", "gone.png"):  # unreadable, truncated, missing
+                with self.assertRaises(SystemExit, msg=name):
+                    report.pixel_width(Path(td) / name)
 
     def test_svg_carries_the_brand_fonts_it_names(self):
         import base64
@@ -311,10 +334,12 @@ class Figures(unittest.TestCase):
 
         body = brandlib.load_tokens()["font"]["body"]["stack"]
         out = fonts(f'<svg xmlns="http://www.w3.org/2000/svg" font-family="{body}"><text font-weight="500">节点 A</text></svg>')
-        self.assertIn("font-family: 'Inter'", out)
-        self.assertEqual(out.count("@font-face"), 2)  # Inter 400 and 500: only the weights it names
+        self.assertEqual(out.count("@font-face { font-family: 'Inter'"), 4)  # every Inter face; the subsets are tiny
         self.assertIn("format('woff2')", out)
         self.assertNotIn("JetBrains Mono", out)
+        tricky = fonts('<!-- from <svg> tool --><svg xmlns="http://www.w3.org/2000/svg" aria-label="a > b" '
+                       'font-family="Inter"><text>x</text></svg>')
+        self.assertIn('aria-label="a > b" font-family="Inter"><style>@font-face', tricky)  # after the whole root tag
         mono = fonts('<svg xmlns="http://www.w3.org/2000/svg"><text font-family="JetBrains Mono">x</text></svg>')
         self.assertIn("font-family: 'JetBrains Mono'", mono)
         self.assertNotIn("'Inter'", mono)
@@ -430,6 +455,8 @@ class FigureSamples(unittest.TestCase):
             self.assertFalse([s for s in re.findall(r'font-size="([\d.]+)"', svg) if float(s) < 12], name)
             if not name.startswith("illus"):
                 self.assertIn(f'viewBox="0 0 {figures.W} ', svg, name)
+                h = float(re.search(r'viewBox="0 0 [\d.]+ ([\d.]+)"', svg).group(1))
+                self.assertLessEqual(h, figures.W * 2 / 3, f"{name}: taller than two thirds of its width")
 
 
 class DeckPptx(unittest.TestCase):

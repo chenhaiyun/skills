@@ -120,7 +120,7 @@ def page(title: str, body: str, css: list[Path], *, inline: bool, charts: bool, 
             scripts = f"<script>{js}</script>"
         else:
             scripts = f'<script src="{CHART_JS.as_uri()}"></script>'
-    body = inline_images(body) if inline else body
+    body = inline_images(body, svg_only=not inline)
     return (f'<!doctype html><html lang="zh-CN"><head>{"".join(head)}</head>'
             f"<body {body_attrs}>{body}{scripts}</body></html>")
 
@@ -159,12 +159,13 @@ def inline_css(path: Path, text_for_subset: str, _seen: set | None = None) -> st
 
 def _subset_font(f: Path, text: str, *, exact: bool = False) -> str:
     """WOFF2 subset of a font for `text`. A page keeps every feature and a spare Latin set, since its
-    scripts can change text; `exact` (a figure's fixed labels) keeps only those glyphs, unhinted."""
+    scripts can change text; `exact` (a figure's fixed labels) keeps only those glyphs and the default
+    features, unhinted."""
     from fontTools import subset
 
     opts = subset.Options()
     opts.flavor = "woff2"
-    opts.layout_features = ["kern", "liga", "tnum"] if exact else ["*"]
+    opts.layout_features = [*opts.layout_features, "tnum"] if exact else ["*"]
     opts.name_IDs = ["*"]
     opts.hinting = not exact
     font = subset.load_font(str(f), opts)
@@ -196,39 +197,42 @@ _FACE = re.compile(r"@font-face\s*\{[^}]*\}")
 def svg_with_fonts(f: Path) -> str:
     """An SVG file as a data URI that carries the brand fonts its text uses.
 
-    An SVG drawn through <img> can't see the page's @font-face rules, so on a reader's machine its text
-    would fall back to system fonts. Each brand face whose family and weight the SVG names is embedded,
-    subset to the SVG's text. CJK text uses the reader's system fonts, as it does on the page.
+    An SVG drawn through <img> can't see the page's @font-face rules, so its text would fall back to
+    whatever fonts the reader's (or the PDF builder's) system has. Every face of each brand family the
+    SVG names is embedded, subset to the SVG's text. CJK text uses system fonts, as it does on the page.
     """
-    svg = f.read_text(encoding="utf-8")
-    if "<text" not in svg:
+    svg = re.sub(r"<!--.*?-->", "", f.read_text(encoding="utf-8"), flags=re.S)
+    root = re.search(r"""<svg\b(?:[^>"']|"[^"]*"|'[^']*')*>""", svg)
+    if "<text" not in svg or not root:
         return data_uri(f)
     text = html.unescape(re.sub(r"<[^>]+>", "", " ".join(re.findall(r"<text\b[^>]*>(.*?)</text>", svg, re.S))))
     named = html.unescape(svg)
-    weights = {"400"} | set(re.findall(r"font-weight[=:]\s*[\"']?(\d{3})", svg))
     css = css_path()
     faces = []
     for face in _FACE.findall(css.read_text(encoding="utf-8")):
         family = re.search(r"font-family:\s*'([^']+)'", face).group(1)
-        weight = re.search(r"font-weight:\s*(\d{3})", face).group(1)
-        if weight in weights and re.search(rf"(?<![\w-]){re.escape(family)}(?![\w-])", named):
+        if re.search(rf"(?<![\w-]){re.escape(family)}(?![\w-])", named):
             face = _URL.sub(lambda m: f"url(data:font/woff2;base64,{_subset_font((css.parent / m.group(2)).resolve(), text, exact=True)})",
                             face)
             faces.append(face.replace("format('truetype')", "format('woff2')"))
     if faces:
-        svg = re.sub(r"(<svg\b[^>]*>)", lambda m: f"{m.group(1)}<style>{''.join(faces)}</style>", svg, count=1)
+        svg = f"{svg[:root.end()]}<style>{''.join(faces)}</style>{svg[root.end():]}"
     return f"data:image/svg+xml;base64,{base64.b64encode(svg.encode('utf-8')).decode()}"
 
 
-def inline_images(body: str) -> str:
+def inline_images(body: str, svg_only: bool = False) -> str:
+    """Embed local images as data URIs; `svg_only` (a PDF page, which links its files) still embeds
+    SVGs, because that is how they get the brand fonts."""
     def repl(m):
         src = m.group(1)
         if src.startswith("file://"):
             from urllib.parse import unquote, urlparse
 
             f = Path(unquote(urlparse(src).path))
-            if f.exists():
-                return f'src="{svg_with_fonts(f) if f.suffix.lower() == ".svg" else data_uri(f)}"'
+            if f.exists() and f.suffix.lower() == ".svg":
+                return f'src="{svg_with_fonts(f)}"'
+            if f.exists() and not svg_only:
+                return f'src="{data_uri(f)}"'
         return m.group(0)
 
     return re.sub(r'src="([^"]+)"', repl, body)
