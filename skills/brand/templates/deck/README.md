@@ -17,7 +17,7 @@ Spec 结构：
 
 | type | 底色 | 字段 |
 |---|---|---|
-| `cover` | 深色 + 品牌色块 | `title` `kicker` `subtitle` `author` `date` `panel_text` |
+| `cover` | 深色 + 封面图形（由标题生成） | `title` `kicker` `subtitle` `author` `date` `panel_text` |
 | `agenda` | 浅色 | `items[]`（超过 4 项自动分两栏）`title` `kicker` |
 | `section` | 品牌色 | `number` `title` `subtitle` |
 | `bullets` | 浅色（`dark: true` 为深色） | `title` `kicker` `bullets[]`（字符串，或 `{title, text}`）`note: {kicker, text}` |
