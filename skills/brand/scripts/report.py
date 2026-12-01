@@ -19,6 +19,8 @@ Markdown extras:
 
 Charts and stand-alone images are numbered 图 1, 图 2 ... in reading order, in the card footer. An
 image's text in ![...] is both its caption and its alt text, so an image without one stops the build.
+A PNG, JPEG, GIF or WebP shows at most half its pixel width, so export at 2x (1680 px fills the card).
+How to draw each kind of figure: guidelines.md, 插画与配图; samples in templates/figures/.
 The cover graphic is drawn from the title (scripts/motif.py): the same title gives the same cover.
 
 Build only sources you trust: HTML inside the Markdown (needed for blocks such as .stats) is
@@ -105,6 +107,35 @@ def body_html(md_src: str, base: Path) -> tuple[str, bool]:
     return number_figures(out), n_charts > 0
 
 
+def pixel_width(f: Path) -> int | None:
+    """Width in pixels of a PNG, GIF, WebP or JPEG, read from its header; None for an SVG."""
+    if f.suffix.lower() == ".svg":
+        return None
+    b = f.read_bytes()
+    if b[:8] == b"\x89PNG\r\n\x1a\n" and b[12:16] == b"IHDR":
+        return int.from_bytes(b[16:20], "big")
+    if b[:6] in (b"GIF87a", b"GIF89a"):
+        return int.from_bytes(b[6:8], "little")
+    if b[:4] == b"RIFF" and b[8:12] == b"WEBP":
+        if b[12:16] == b"VP8 ":
+            return int.from_bytes(b[26:28], "little") & 0x3FFF
+        if b[12:16] == b"VP8L":
+            return (int.from_bytes(b[21:25], "little") & 0x3FFF) + 1
+        if b[12:16] == b"VP8X":
+            return int.from_bytes(b[24:27], "little") + 1
+    if b[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 < len(b):
+            if b[i] != 0xFF or b[i + 1] == 0xFF:  # fill bytes before a marker
+                i += 1
+                continue
+            m = b[i + 1]
+            if 0xC0 <= m <= 0xCF and m not in (0xC4, 0xC8, 0xCC):  # a start-of-frame segment
+                return int.from_bytes(b[i + 7:i + 9], "big")
+            i += 2 if m == 0x01 or 0xD0 <= m <= 0xD7 else 2 + int.from_bytes(b[i + 2:i + 4], "big")
+    raise SystemExit(f"image {f.name}: can't read its size; is it a valid {f.suffix.lstrip('.').upper()} file?")
+
+
 # a chart slot (md_in_html may spell the flag data-mq-chart="data-mq-chart"), or a paragraph of images only
 _FIGURES = re.compile(
     r'<div class="mq-chart-slot" data-mq-chart(?:="[^"]*")?>\s*<script type="application/json">(?P<spec>.*?)</script>\s*</div>'
@@ -118,7 +149,8 @@ def number_figures(body: str) -> str:
 
     A chart gets the number in its card footer; an image on its own line (or several, one per line) is
     wrapped in the same card frame with the number and its ![caption] below. Every image needs a
-    caption, it is also the alt text: one without stops the build, wherever it sits.
+    caption, it is also the alt text: one without stops the build, wherever it sits. A bitmap is
+    capped at half its pixel width, so it is never scaled up past 2x density.
     """
     from urllib.parse import unquote, urlparse
 
@@ -142,6 +174,10 @@ def number_figures(body: str) -> str:
         return f"图 {n}"
 
     def figure(img: str) -> str:
+        src = re.search(r"""\bsrc=(["'])(file://.*?)\1""", img)
+        px = pixel_width(Path(unquote(urlparse(src.group(2)).path))) if src else None
+        if px:  # shown at most half its pixel width: a 2x image fills the card, a smaller one stays sharp
+            img = img.replace("<img ", f'<img style="max-width: min(100%, {px / 2:g}px)" ', 1)
         return (f'<figure class="mq-figure"><div class="mq-figure-img">{img}</div>'
                 f'<figcaption><span class="fig-no">{number()}</span>{_ALT.search(img).group(2).strip()}</figcaption></figure>')
 

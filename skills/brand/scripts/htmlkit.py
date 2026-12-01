@@ -154,23 +154,27 @@ def inline_css(path: Path, text_for_subset: str, _seen: set | None = None) -> st
             return f"url(data:font/woff2;base64,{_subset_font(f, text_for_subset)})"
         return f"url({data_uri(f)})"
 
-    return _URL.sub(repl, css)
+    return _URL.sub(repl, css).replace("format('truetype')", "format('woff2')")  # the subsets are WOFF2
 
 
-def _subset_font(f: Path, text: str) -> str:
+def _subset_font(f: Path, text: str, *, exact: bool = False) -> str:
+    """WOFF2 subset of a font for `text`. A page keeps every feature and a spare Latin set, since its
+    scripts can change text; `exact` (a figure's fixed labels) keeps only those glyphs, unhinted."""
     from fontTools import subset
 
     opts = subset.Options()
     opts.flavor = "woff2"
-    opts.layout_features = ["*"]
+    opts.layout_features = ["kern", "liga", "tnum"] if exact else ["*"]
     opts.name_IDs = ["*"]
+    opts.hinting = not exact
     font = subset.load_font(str(f), opts)
     sub = subset.Subsetter(opts)
-    chars = set(text) | set(" 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.,:;%+-–—/()[]·×#@&'\"!?$€¥")
+    chars = set(text) | (set(" ") if exact else set(" 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.,:;%+-–—/()[]·×#@&'\"!?$€¥"))
     sub.populate(text="".join(sorted(chars)))
     sub.subset(font)
     buf = io.BytesIO()
     subset.save_font(font, buf, opts)
+    font.close()
     return base64.b64encode(buf.getvalue()).decode()
 
 
@@ -186,6 +190,36 @@ def _local_files(body: str) -> list[Path]:
     return [Path(unquote(urlparse(u).path)) for u in re.findall(r'src="(file://[^"]+)"', body)]
 
 
+_FACE = re.compile(r"@font-face\s*\{[^}]*\}")
+
+
+def svg_with_fonts(f: Path) -> str:
+    """An SVG file as a data URI that carries the brand fonts its text uses.
+
+    An SVG drawn through <img> can't see the page's @font-face rules, so on a reader's machine its text
+    would fall back to system fonts. Each brand face whose family and weight the SVG names is embedded,
+    subset to the SVG's text. CJK text uses the reader's system fonts, as it does on the page.
+    """
+    svg = f.read_text(encoding="utf-8")
+    if "<text" not in svg:
+        return data_uri(f)
+    text = html.unescape(re.sub(r"<[^>]+>", "", " ".join(re.findall(r"<text\b[^>]*>(.*?)</text>", svg, re.S))))
+    named = html.unescape(svg)
+    weights = {"400"} | set(re.findall(r"font-weight[=:]\s*[\"']?(\d{3})", svg))
+    css = css_path()
+    faces = []
+    for face in _FACE.findall(css.read_text(encoding="utf-8")):
+        family = re.search(r"font-family:\s*'([^']+)'", face).group(1)
+        weight = re.search(r"font-weight:\s*(\d{3})", face).group(1)
+        if weight in weights and re.search(rf"(?<![\w-]){re.escape(family)}(?![\w-])", named):
+            face = _URL.sub(lambda m: f"url(data:font/woff2;base64,{_subset_font((css.parent / m.group(2)).resolve(), text, exact=True)})",
+                            face)
+            faces.append(face.replace("format('truetype')", "format('woff2')"))
+    if faces:
+        svg = re.sub(r"(<svg\b[^>]*>)", lambda m: f"{m.group(1)}<style>{''.join(faces)}</style>", svg, count=1)
+    return f"data:image/svg+xml;base64,{base64.b64encode(svg.encode('utf-8')).decode()}"
+
+
 def inline_images(body: str) -> str:
     def repl(m):
         src = m.group(1)
@@ -194,7 +228,7 @@ def inline_images(body: str) -> str:
 
             f = Path(unquote(urlparse(src).path))
             if f.exists():
-                return f'src="{data_uri(f)}"'
+                return f'src="{svg_with_fonts(f) if f.suffix.lower() == ".svg" else data_uri(f)}"'
         return m.group(0)
 
     return re.sub(r'src="([^"]+)"', repl, body)
