@@ -17,7 +17,7 @@
     },
     {
       "name": "artifacts",
-      "description": "Auto-archive every agent artifact (md, html, pptx, pdf, images, videos) from your dev machines to S3, with AI descriptions, search and preview on a Lambda Web Function.",
+      "description": "Auto-archive every agent artifact (md, html, pptx, pdf, images, videos) from your dev machines to S3, with AI descriptions, search and preview on a Lambda Web Function; plus the method for building such a preview site anywhere.",
       "source": "./skills/artifacts",
       "strict": false,
       "skills": ["./"],

@@ -9,7 +9,7 @@ MingfeiQ 自己在用的 agent skill，每个 skill 是一个插件，可以装�
 | Skill（插件） | 做什么 |
 |---|---|
 | [brand](skills/brand/) | MingfeiQ 品牌视觉体系（墨绿·松烟配色、字体、标志），外加生成文档的工具：一份 JSON 或 Markdown 生成品牌化的 PPT、HTML 和 PDF，图表用 shadcn/ui Chart |
-| [artifacts](skills/artifacts/) | agent 产生的 md、html、PPT、PDF、图片、视频自动归档到 S3，每个文件带 AI 写的描述；在一个带密码的网页（Lambda Web Function）上随时搜索、预览，多台开发机共用 |
+| [artifacts](skills/artifacts/) | agent 产生的 md、html、PPT、PDF、图片、视频自动归档到 S3，每个文件带 AI 写的描述；在一个带密码的网页（Lambda Web Function）上随时搜索、预览，多台开发机共用。还附带这套预览站的搭建方法，在别的项目里做文件列表和预览页时照着用 |
 
 ## 安装
 
