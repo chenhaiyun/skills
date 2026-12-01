@@ -18,6 +18,7 @@
  *   series: { name: string, values: number[] }[]
  *   card?: { title?, description? }     CardHeader text
  *   source?: string                      CardFooter text, shown as 来源：<source>
+ *   figure?: string                      CardFooter figure number in mono, e.g. 图 2 (set by the report builder)
  *   stacked?, horizontal? (bar), labels? (value labels), unit? ("%"), yAxis? (show value axis)
  *   highlight?: "last" | number          single-series bar: emphasise one bar, mute the rest
  *   donut? (pie, default true), center?: { value, label } (donut centre text)
@@ -74,6 +75,7 @@ export type ChartSpec = {
   series: { name: string; values: number[] }[]
   card?: { title?: string; description?: string }
   source?: string
+  figure?: string
   stacked?: boolean
   horizontal?: boolean
   labels?: boolean
@@ -112,7 +114,7 @@ function useSeries(spec: ChartSpec) {
   }, [spec])
 }
 
-/** The block's <Card>: header from spec.card, footer from spec.source, the chart in between. */
+/** The block's <Card>: header from spec.card, footer from spec.figure and spec.source, the chart in between. */
 function ChartCard({ spec, children }: { spec: ChartSpec; children: React.ReactNode }) {
   const round = spec.type === "pie" || spec.type === "radar"  // centred header, as in the pie/radar blocks
   const { title, description } = spec.card ?? {}
@@ -125,9 +127,12 @@ function ChartCard({ spec, children }: { spec: ChartSpec; children: React.ReactN
         </CardHeader>
       )}
       <CardContent className="min-h-0 flex-1">{children}</CardContent>
-      {spec.source && (
+      {(spec.source || spec.figure) && (
         <CardFooter className={`flex-col gap-[0.5em] py-[0.8em] text-[0.85em] ${round ? "items-center" : "items-start"}`}>
-          <div className="leading-none text-muted-foreground">来源：{spec.source}</div>
+          <div className="leading-none text-muted-foreground">
+            {spec.figure && <span className="mr-[0.8em] font-mono font-medium text-foreground">{spec.figure}</span>}
+            {spec.source && <>来源：{spec.source}</>}
+          </div>
         </CardFooter>
       )}
     </Card>

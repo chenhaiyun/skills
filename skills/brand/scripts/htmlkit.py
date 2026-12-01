@@ -43,7 +43,8 @@ def chromium() -> str:
 CHART_KINDS = {"bar": {"type": "bar"}, "hbar": {"type": "bar", "horizontal": True},
                "stacked": {"type": "bar", "stacked": True}, "line": {"type": "line"},
                "area": {"type": "area"}, "pie": {"type": "pie"}, "radar": {"type": "radar"}}
-CHART_FIELDS = ("categories", "series", "labels", "unit", "yAxis", "highlight", "donut", "center", "card", "source")
+CHART_FIELDS = ("categories", "series", "labels", "unit", "yAxis", "highlight", "donut", "center", "card", "source",
+                "figure")
 
 
 def normalize_chart(spec: dict, where: str = "chart") -> dict:
@@ -72,8 +73,9 @@ def normalize_chart(spec: dict, where: str = "chart") -> dict:
     if card is not None and not (isinstance(card, dict) and set(card) <= {"title", "description"}
                                  and all(isinstance(v, str) for v in card.values())):
         bad(f'"card" must be {{"title": "...", "description": "..."}}; got {card!r}')
-    if "source" in spec and not isinstance(spec["source"], str):
-        bad(f'"source" must be text; got {spec["source"]!r}')
+    for key in ("source", "figure"):
+        if key in spec and not isinstance(spec[key], str):
+            bad(f'"{key}" must be text; got {spec[key]!r}')
     return {**CHART_KINDS[kind], **{k: spec[k] for k in CHART_FIELDS if k in spec}}
 
 
