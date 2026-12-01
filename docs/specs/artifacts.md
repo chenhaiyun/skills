@@ -118,11 +118,12 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 
 1. 扩展名在上面的类型表里，大小在 1 B 到 500 MB 之间。
 2. 相对监控根目录的路径里，没有以 `.` 开头的目录，也没有这些目录：`node_modules`、`__pycache__`、`venv`、`dist`、`build`、`out`、`coverage`、`target`、`site-packages`、`playwright-report`、`test-results`、`frames`（视频渲染逐帧输出的图片，一次几千张）。
+   - 内容规则认不出一张图片是下载的还是生成的，所以靠约定在源头分开：agent 把下载或抓取的资料放进以 `.` 开头的目录（比如 `.ref/`），这一条就会跳过它们。约定写在 SKILL.md 里，也写在每台机器的 `~/.claude/CLAUDE.md` 和 `~/.codex/AGENTS.md` 里（手工添加，不随 `artifacts install` 带过去）。
 3. 如果在 git 仓库里，`git ls-files --error-unmatch` 判定它没被跟踪。
 4. 不是下载或拷贝来的材料：
    - 不是从网站存下来的网页：网页里写了自己的网址（`<link rel="canonical">` 或 `og:url`），又从网站根目录加载样式、脚本或图片（`/_next/static/…`）。这些资源没有一起下载，归档后也显示不出原样。
    - 不在 git 仓库外的项目副本里：从文件所在目录往上找，直到监控根目录（不含根目录本身），哪一层有 `package.json`、`pyproject.toml`、`setup.py`、`go.mod`、`Cargo.toml` 或 `pom.xml`，就算解压或拷贝来的源码。
-   - `artifacts upload` 不受这一条限制。
+   - `artifacts upload` 不受第 2 条和这一条限制。
 5. 文件写完 5 秒内不再变化，才算写完了。
 6. `sha256` 和索引里记录的不一样，才算有新内容。内容没变就不上传。
 7. 文件的 mtime 不早于 watcher 安装时间，或者是 `backfill` 指定的起始时间。watcher 重启后，会补上停机期间新产生的文件。
