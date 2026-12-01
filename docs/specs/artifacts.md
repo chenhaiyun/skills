@@ -122,6 +122,7 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 4. 不是下载或拷贝来的材料：
    - 不是从网站存下来的网页：网页里写了自己的网址（`<link rel="canonical">` 或 `og:url`），又从网站根目录加载样式、脚本或图片（`/_next/static/…`）。这些资源没有一起下载，归档后也显示不出原样。
    - 不在 git 仓库外的项目副本里：从文件所在目录往上找，直到监控根目录（不含根目录本身），哪一层有 `package.json`、`pyproject.toml`、`setup.py`、`go.mod`、`Cargo.toml` 或 `pom.xml`，就算解压或拷贝来的源码。
+   - 内容规则认不出一张图片是下载的还是生成的，所以靠约定在源头分开：agent 把下载或抓取的资料放进以 `.` 开头的目录（比如 `.ref/`），第 2 条就会跳过它们。约定写在 `~/.claude/CLAUDE.md`、`~/.codex/AGENTS.md` 和 SKILL.md 里。
    - `artifacts upload` 不受这一条限制。
 5. 文件写完 5 秒内不再变化，才算写完了。
 6. `sha256` 和索引里记录的不一样，才算有新内容。内容没变就不上传。

@@ -7,6 +7,8 @@ description: Archive of every agent artifact (md, html, pdf, pptx, docx, xlsx, i
 
 On each installed machine a background watcher uploads new and changed artifacts on its own: files git doesn't track (minus web pages saved from a site and files in a project copy outside git), under `~/.t3/worktrees`, `~/.codex/worktrees`, `/tmp` and the top level of `~`. You never upload by hand to make something archived. Each entry records the session's human prompt and a Bedrock-written title, description and tags, so plain-language searches hit.
 
+Only what an agent made belongs in the archive. Put anything you download or scrape (web pages, images, PDFs, READMEs, datasets) in a directory whose name starts with `.`, such as `.ref/` in your work folder: the watcher skips those, and it can't tell a downloaded image from one you made.
+
 The CLI is `artifacts` (installed to `~/.local/bin`). If it is missing, the machine isn't set up: see **Setting up**.
 
 ## Finding an earlier artifact
