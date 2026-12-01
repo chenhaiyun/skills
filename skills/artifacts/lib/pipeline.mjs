@@ -19,7 +19,7 @@ function topicTags(tags = [], fields) {
   return tags.filter((t) => !skip.has(String(t).toLowerCase()));
 }
 
-async function sha256(file) {
+export async function sha256(file) {
   const h = createHash("sha256");
   for await (const chunk of createReadStream(file)) h.update(chunk);
   return h.digest("hex");
@@ -86,6 +86,10 @@ export class Pipeline {
     if (prev?.sha256 === sha) {
       await this.save(absPath, (e) => { e.mtime = mtime; });
       return "skip: same content";
+    }
+    if (!force) {
+      const twin = Object.values(await this.entries()).find((e) => e.sha256 === sha && e.path !== absPath);
+      if (twin) return `skip: same content as ${twin.path}`;
     }
 
     const key = fileKey(machine, absPath);

@@ -381,7 +381,9 @@ async function cmdBackfill(args) {
   const sinceMs = Date.now() - days * 86400e3;
   const { cfg, pipeline, told } = await session({ toldAgeMs: days * 86400e3 });
   const { gitInfo } = await import("../lib/git.mjs");
+  const { sha256 } = await import("../lib/pipeline.mjs");
   const known = await pipeline.entries();
+  const shas = new Set(Object.values(known).map((e) => e.sha256));
   const todo = [];
   const skipped = {};
   const skip = (k) => { skipped[k] = (skipped[k] ?? 0) + 1; };
@@ -401,6 +403,12 @@ async function cmdBackfill(args) {
         skip("agent 没跟用户提过的");
         continue;
       }
+      const sha = await sha256(f.path);
+      if (shas.has(sha) && known[f.path]?.sha256 !== sha) {
+        skip("内容和别的文件重复");
+        continue;
+      }
+      shas.add(sha);
       todo.push(f);
     }
   }
