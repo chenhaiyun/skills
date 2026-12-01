@@ -171,6 +171,15 @@ test("missing session directories are fine", async () => {
 test("humanText", () => {
   assert.equal(humanText("<system-reminder>x</system-reminder>"), null);
   assert.equal(humanText("# AGENTS.md instructions for /x"), null);
+  for (const auto of [
+    "This session is being continued from a previous conversation that ran out of context.",
+    "[Request interrupted by user for tool use]",
+    "Update on pull request #19 (https://github.com/o/r/pull/19), which T3 Code is watching for you:",
+    "[T3 Code: the agent in T3 thread \"x\" finished]",
+    "You were interrupted. Continue where you left off and finish the remaining steps.",
+    "Continue where you left off. Your last turn was cut short",
+  ]) assert.equal(humanText(auto), null, auto);
+  assert.equal(humanText("Update the README"), "Update the README");
   assert.equal(humanText("看这张图\n[Image: source: /tmp/1.png]"), "看这张图");
   assert.equal(Array.from(humanText("字".repeat(800))).length, 500);
 });
