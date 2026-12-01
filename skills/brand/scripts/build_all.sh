@@ -13,6 +13,7 @@ if [[ -n "${MQ_THEME:-}" ]]; then
   OUT="$B/variants/$MQ_THEME"
 else
   OUT="$B/examples"
+  "$PY" "$B/scripts/figures.py" >/dev/null  # sample figures in templates/figures, drawn from the default tokens
   $MQ report "$B/guidelines.md" -o "$B/MingfeiQ-brand-guidelines"
   # SKILL.md and the agent-readable guidelines quote live token values through the placeholders
   "$PY" "$B/scripts/render_skill.py"
