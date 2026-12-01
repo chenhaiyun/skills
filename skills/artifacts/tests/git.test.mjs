@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { gitInfo } from "../lib/git.mjs";
 
 test("gitInfo: tracked files, project of a worktree, files outside a repo", async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "artifacts-git-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-git-"));
   const g = (cwd, ...args) => execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", ...args], { cwd, stdio: "ignore" });
   try {
     const repo = path.join(dir, "myproj");

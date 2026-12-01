@@ -30,7 +30,7 @@ const cx = (type, payload, ts = "2026-11-30T10:00:00.000Z") => ({ timestamp: ts,
 const cxUser = (text) => cx("response_item", { type: "message", role: "user", content: [{ type: "input_text", text }] });
 
 before(async () => {
-  home = await fs.mkdtemp(path.join(os.tmpdir(), "ctx-test-"));
+  home = await fs.mkdtemp(path.join(os.tmpdir(), ".ctx-test-"));
 
   // Claude Code: Write tool with an absolute file_path; injected and tool_result lines in between.
   await write(".claude/projects/-work-demo/11111111-aaaa-bbbb-cccc-000000000001.jsonl", [
@@ -160,7 +160,7 @@ test("a file name that only extends the target does not match", async () => {
 });
 
 test("missing session directories are fine", async () => {
-  const empty = await fs.mkdtemp(path.join(os.tmpdir(), "ctx-empty-"));
+  const empty = await fs.mkdtemp(path.join(os.tmpdir(), ".ctx-empty-"));
   try {
     assert.equal(await findContext("/a/b.md", { home: empty, now }), null);
   } finally {
@@ -218,7 +218,7 @@ test("$PWD and cd apply in command order", async () => {
 });
 
 test("a message queued mid-turn is a human prompt; T3 child-task notices are not", async () => {
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), "artifacts-ctx-q-"));
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-ctx-q-"));
   try {
     const dir = path.join(home, ".claude", "projects", "-w");
     await fs.mkdir(dir, { recursive: true });

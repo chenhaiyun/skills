@@ -22,7 +22,7 @@ test("keys and URLs", () => {
 });
 
 test("walk finds artifacts, honours depth, ignores dirs and old files", async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "artifacts-walk-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-walk-"));
   try {
     const w = (p, s = "x") => fs.mkdir(path.dirname(path.join(dir, p)), { recursive: true }).then(() => fs.writeFile(path.join(dir, p), s));
     await w("top.html");

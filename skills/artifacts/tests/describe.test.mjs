@@ -10,7 +10,7 @@ let dir;
 const p = (n) => path.join(dir, n);
 
 before(async () => {
-  dir = await fs.mkdtemp(path.join(os.tmpdir(), "describe-test-"));
+  dir = await fs.mkdtemp(path.join(os.tmpdir(), ".describe-test-"));
   await fs.writeFile(p("a.md"), "# 标题\n\n正文".padEnd(30_000, "字"));
   await fs.writeFile(p("b.html"), "<html><head><style>.x{color:red}</style><script>alert(1)</script><title>页面</title></head><body><h1>架构&amp;流程</h1><p>说明</p></body></html>");
   await fs.writeFile(p("c.svg"), '<svg xmlns="http://www.w3.org/2000/svg"><text x="1">节点 A</text></svg>');

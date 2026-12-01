@@ -11,7 +11,7 @@ const until = async (cond, ms = 5000) => {
 
 for (const recursive of [false, true]) {
   test(`watchRoot reports settled artifact files (${recursive ? "recursive watch" : "one watch per directory"})`, async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "artifacts-watch-"));
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-watch-"));
     await fs.mkdir(path.join(dir, "old"));
     const seen = [];
     const stop = watchRoot({ path: dir }, (p) => seen.push(path.relative(dir, p)), { settleMs: 300, recursive });
@@ -38,7 +38,7 @@ for (const recursive of [false, true]) {
 }
 
 test("watchRoot with depth 0 only reports the root's own files", async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "artifacts-watch-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-watch-"));
   await fs.mkdir(path.join(dir, "sub"));
   const seen = [];
   const stop = watchRoot({ path: dir, depth: 0 }, (p) => seen.push(path.relative(dir, p)), { settleMs: 200, recursive: false });
@@ -59,8 +59,8 @@ test("watchRoot with depth 0 only reports the root's own files", async () => {
 for (const recursive of [process.platform === "darwin"]) {
   test(`watchRoot follows directories recreated, swapped or moved in (${recursive ? "recursive watch" : "one watch per directory"})`, async () => {
     const { execSync } = await import("node:child_process");
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "artifacts-watch-"));
-    const outside = await fs.mkdtemp(path.join(os.tmpdir(), "artifacts-outside-"));
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-watch-"));
+    const outside = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-outside-"));
     await fs.mkdir(path.join(dir, "site"));
     await fs.mkdir(path.join(dir, "pub"));
     await fs.mkdir(path.join(outside, "deck", "inner"), { recursive: true });
