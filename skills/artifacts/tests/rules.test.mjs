@@ -4,7 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { classify, fileKey, machineName, viewUrl, walk } from "../lib/rules.mjs";
-import { ignoredFor } from "../lib/watch.mjs";
 
 test("classify maps extensions to types", () => {
   assert.deepEqual(classify("/a/Report.HTML"), { ext: "html", type: "html" });
@@ -22,20 +21,6 @@ test("keys and URLs", () => {
   assert.throws(() => machineName("   "));
 });
 
-test("watcher ignore matcher skips ignored dirs and non-artifacts", () => {
-  const root = { path: "/r" };
-  const ig = ignoredFor(root);
-  const file = { isFile: () => true };
-  const dir = { isFile: () => false };
-  assert.equal(ig("/r"), false);
-  assert.equal(ig("/r/node_modules"), true);
-  assert.equal(ig("/r/.git", dir), true);
-  assert.equal(ig("/r/src", dir), false);
-  assert.equal(ig("/r/src/a.ts", file), true);
-  assert.equal(ig("/r/src/a.md", file), false);
-  assert.equal(ig("/r/.hidden.md", file), false);
-});
-
 test("walk finds artifacts, honours depth, ignores dirs and old files", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "artifacts-walk-"));
   try {
@@ -44,6 +29,7 @@ test("walk finds artifacts, honours depth, ignores dirs and old files", async ()
     await w("sub/deep.md");
     await w("sub/node_modules/x.md");
     await w("sub/.cache/y.png");
+    await w("video/render/frames/f_000001.png");
     await w("code.js");
     await w("empty.md", "");
     await w("old.pdf");

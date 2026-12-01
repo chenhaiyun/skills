@@ -17,6 +17,7 @@ export const MAX_SIZE = 500 * 1024 * 1024;
 export const IGNORED_DIRS = new Set([
   "node_modules", "__pycache__", "venv", "dist", "build", "out", "coverage", "target",
   "site-packages", "playwright-report", "test-results",
+  "frames", // video renders write one image per frame here: thousands of files, none an artifact on its own
 ]);
 
 /** {ext, type} for an artifact file name, or null. */
