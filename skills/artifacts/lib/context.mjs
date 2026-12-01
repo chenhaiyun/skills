@@ -61,7 +61,7 @@ async function mtimeOrNull(file) {
 }
 
 // ~/.claude/projects/<project>/<session>.jsonl and <project>/<session>/subagents/agent-*.jsonl
-async function claudeFiles(home) {
+export async function claudeFiles(home) {
   const root = path.join(home, ".claude", "projects");
   const out = [];
   for (const proj of await readdirOrEmpty(root)) {
@@ -87,7 +87,7 @@ async function claudeFiles(home) {
 }
 
 // ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl
-async function codexFiles(home) {
+export async function codexFiles(home) {
   const out = [];
   const walk = async (dir, depth) => {
     for (const ent of await readdirOrEmpty(dir)) {

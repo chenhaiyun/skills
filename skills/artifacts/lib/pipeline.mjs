@@ -11,6 +11,7 @@ import { gitInfo } from "./git.mjs";
 import { officeToPdf } from "./media.mjs";
 import { CONTENT_TYPES, MAX_SIZE, classify, fileKey, notMadeHere, previewKey } from "./rules.mjs";
 import { readIndex, updateIndex } from "./index-store.mjs";
+import { NOT_TOLD } from "./told.mjs";
 
 /** The model's tags minus ones that only repeat a metadata field (project, extension, type). */
 function topicTags(tags = [], fields) {
@@ -18,7 +19,7 @@ function topicTags(tags = [], fields) {
   return tags.filter((t) => !skip.has(String(t).toLowerCase()));
 }
 
-async function sha256(file) {
+export async function sha256(file) {
   const h = createHash("sha256");
   for await (const chunk of createReadStream(file)) h.update(chunk);
   return h.digest("hex");
@@ -33,7 +34,8 @@ async function put(s3, bucket, key, file, size, contentType, sha) {
 }
 
 /**
- * The pipeline for one machine. `ctx`: {s3, bedrock, bucket, machine, model, region, roots, log}.
+ * The pipeline for one machine. `ctx`: {s3, bedrock, bucket, machine, model, region, roots, told, log};
+ * `told` is a Told (told.mjs) whose window covers the files being processed.
  * Keeps a cached copy of this machine's index to decide quickly what is already archived.
  */
 export class Pipeline {
@@ -70,6 +72,13 @@ export class Pipeline {
     const prev = (await this.entries())[absPath];
     const mtime = new Date(st.mtimeMs).toISOString();
     if (prev && prev.size === st.size && prev.mtime === mtime) return "skip: unchanged";
+    // A file already archived keeps getting its new versions; only a new one has to be told first.
+    // Checked before git and the content rules: it is in memory, and most files on disk fail it.
+    const isNew = !prev && !force;
+    if (isNew) {
+      await this.ctx.told.refresh();
+      if (!this.ctx.told.has(absPath)) return NOT_TOLD;
+    }
 
     const git = await gitInfo(absPath);
     if (git.tracked) return "skip: tracked by git";
@@ -82,6 +91,10 @@ export class Pipeline {
     if (prev?.sha256 === sha) {
       await this.save(absPath, (e) => { e.mtime = mtime; });
       return "skip: same content";
+    }
+    if (isNew) {
+      const twin = Object.values(await this.entries()).find((e) => e.sha256 === sha && e.path !== absPath);
+      if (twin) return `skip: same content as ${twin.path}`;
     }
 
     const key = fileKey(machine, absPath);

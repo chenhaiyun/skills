@@ -14,8 +14,9 @@
 
 | # | 决定 |
 |---|---|
-| 采集 | 每台机器一个常驻 watcher（Linux 用 systemd user service，macOS 用 launchd），不依赖 agent 的 hook，所以脚本生成的文件（ffmpeg 出的 mp4、soffice 出的 pdf）也能收到。直接用 `fs.watch`，不给每个文件留状态：Linux 每个目录一个 inotify watch，macOS 每个根目录一个递归 FSEvents watch |
+| 采集 | 每台机器一个常驻 watcher（Linux 用 systemd user service，macOS 用 launchd），不依赖 agent 的 hook，所以脚本生成的文件（ffmpeg 出的 mp4、soffice 出的 pdf）也能收到，只要 agent 跟用户提过（见“只收交付物”）。直接用 `fs.watch`，不给每个文件留状态：Linux 每个目录一个 inotify watch，macOS 每个根目录一个递归 FSEvents watch |
 | 收哪些 | 只收 git 没跟踪的文件，包括被 ignore 的和根本不在仓库里的。已提交的文件本来就在 git 里，不重复存 |
+| 只收交付物（2026-12-01） | 只收 agent 跟用户提过的文件：回复里写了它或它所在目录的路径，或者用写文件的工具直接写了它。按目录名、文件名猜垃圾挡不干净：最近 10 天的 3,810 个候选里，提到过的只有约 1,000 个，没提到的抽样全是视频抽帧、调试截图、下载的网页和拷贝来的 skill |
 | 目录 | 默认盯 `~/.t3/worktrees`、`~/.codex/worktrees`、`/tmp`（都递归）和 `~`（只看这一层），可以追加。符号链接不跟随 |
 | 类型 | md、markdown、html、htm、pdf、pptx、docx、xlsx、png、jpg、jpeg、gif、webp、svg、mp4、mov、webm，单个文件最大 500 MB |
 | 描述 | 自动生成：文件内容 + 触发它的那句需求 → Bedrock 小模型 → 标题、1–2 句描述、标签。agent 可以用 `artifacts note` 补充 |
@@ -117,16 +118,28 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 一个文件同时满足下面几条才会上传：
 
 1. 扩展名在上面的类型表里，大小在 1 B 到 500 MB 之间。
-2. 相对监控根目录的路径里，没有以 `.` 开头的目录，也没有这些目录：`node_modules`、`__pycache__`、`venv`、`dist`、`build`、`out`、`coverage`、`target`、`site-packages`、`playwright-report`、`test-results`、`frames`（视频渲染逐帧输出的图片，一次几千张）。
+2. 相对监控根目录的路径里，没有以 `.` 开头的目录，也没有这些目录：`node_modules`、`__pycache__`、`venv`、`dist`、`build`、`out`、`coverage`、`target`、`site-packages`、`playwright-report`、`test-results`、`frames`（视频渲染逐帧输出的图片，一次几千张），以及 `claude-<本机用户的 uid>`（Claude Code 的临时目录 `/tmp/claude-<uid>`，里面是它自带的 skill 等文件）。
    - 内容规则认不出一张图片是下载的还是生成的，所以靠约定在源头分开：agent 把下载或抓取的资料放进以 `.` 开头的目录（比如 `.ref/`），这一条就会跳过它们。约定写在 SKILL.md 里，也写在每台机器的 `~/.claude/CLAUDE.md` 和 `~/.codex/AGENTS.md` 里（手工添加，不随 `artifacts install` 带过去）。
 3. 如果在 git 仓库里，`git ls-files --error-unmatch` 判定它没被跟踪。
 4. 不是下载或拷贝来的材料：
    - 不是从网站存下来的网页：网页里写了自己的网址（`<link rel="canonical">` 或 `og:url`），又从网站根目录加载样式、脚本或图片（`/_next/static/…`）。这些资源没有一起下载，归档后也显示不出原样。
-   - 不在 git 仓库外的项目副本里：从文件所在目录往上找，直到监控根目录（不含根目录本身），哪一层有 `package.json`、`pyproject.toml`、`setup.py`、`go.mod`、`Cargo.toml` 或 `pom.xml`，就算解压或拷贝来的源码。
+   - 不在 git 仓库外的项目副本里：从文件所在目录往上找，直到监控根目录（不含根目录本身），哪一层有 `package.json`、`pyproject.toml`、`setup.py`、`go.mod`、`Cargo.toml`、`pom.xml` 或 `SKILL.md`，就算解压或拷贝来的源码。`SKILL.md` 认的是拷贝出来的 skill 文件夹，比如为了评审把 brand skill 整个拷到 `/tmp`。
    - `artifacts upload` 不受第 2 条和这一条限制。
-5. 文件写完 5 秒内不再变化，才算写完了。
-6. `sha256` 和索引里记录的不一样，才算有新内容。内容没变就不上传。
-7. 文件的 mtime 不早于 watcher 安装时间，或者是 `backfill` 指定的起始时间。watcher 重启后，会补上停机期间新产生的文件。
+5. 新文件要 agent 跟用户提过，见下面的“哪些算提过”。还没提过的文件先记着，每分钟重新查一次，文件 mtime 过了 24 小时还没提过就放弃。已经归档过的文件不用再提，改了内容照常收新版本。`artifacts upload` 不受这一条限制。
+6. 文件写完 5 秒内不再变化，才算写完了。
+7. `sha256` 和索引里记录的不一样，才算有新内容。内容没变就不上传。新文件的内容和本机索引里另一个路径完全一样，也不上传，比如同一个报告在三个目录各拷了一份。`artifacts upload` 不受后一半限制。
+8. 文件的 mtime 不早于 watcher 安装时间，或者是 `backfill` 指定的起始时间。watcher 重启后，会补上停机期间新产生、提过的文件。
+
+## 哪些算提过
+
+看本机最近 24 小时内改过的会话文件，位置和下面“找到触发产物的需求”一样。watcher 停过一阵的话，启动时往回看到上次上传的时候；`backfill` 看 `--days` 天内的。下面任意一条成立，就算 agent 跟用户提过这个文件：
+
+- agent 回复用户的文字里出现了它的路径，或它所在目录的路径（只算正好那一层，上一层不算；`/`、`~`、`/tmp` 这三个目录不算）。Claude Code 取 assistant 消息里的 text，Codex 取 assistant 的 `output_text`。T3 Code 的 `send_to_user` 和 `html_preview` 工具的参数也算回复。
+- agent 用写文件的工具直接写了它：Claude Code 的 Write、Edit、MultiEdit、NotebookEdit，Codex 的补丁（`*** Add File:`、`*** Update File:`、`*** Move to:`），不管是 apply_patch 工具还是 shell 命令打的。
+
+路径可以是绝对路径、`~/` 路径，或按会话 cwd 解析的相对路径。`file://` 链接按 URL 解码；去掉结尾的 `:行号`、`#锚点` 和 `.:!?`；路径前后紧贴的中文也去掉，比如“写到/tmp/a/report.html里”。
+
+这条规则会漏掉脚本批量生成、回复里只提了上一层目录的文件，比如 `i18n/en/labs/*.html` 翻译页。漏掉的用 `artifacts upload` 手动补。
 
 ## 找到触发产物的需求
 
@@ -202,8 +215,8 @@ pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc �
 | `artifacts deploy [--region] [--stack artifacts]` | 每个账号跑一次。部署或更新云资源，第一次部署要设密码（从标准输入读，或用 `--password-file`），最后打印访问地址 |
 | `artifacts install [--machine 名字] [--root 目录]… [--region] [--stack]` | 每台机器跑一次。把运行文件装到 `~/.local/share/artifacts`，写 `~/.config/artifacts/config.json`，装后台服务，建 `~/.local/bin/artifacts`。检查能不能访问 stack，访问不了就给出挂哪个 policy 的指引 |
 | `artifacts status` | 服务状态、配置、访问地址、本机已归档的数量 |
-| `artifacts backfill [--days 30] [--yes]` | 不加 `--yes` 只列数量和总大小，加了才上传 |
-| `artifacts upload <文件>…` | 手动上传，规则同上，但跳过 mtime 检查和第 4 条 |
+| `artifacts backfill [--days 30] [--yes]` | 不加 `--yes` 只列数量和总大小，以及各条规则挡掉了多少，加了才上传 |
+| `artifacts upload <文件>…` | 手动上传，规则同上，但跳过第 2、4、5、8 条和第 7 条的后一半 |
 | `artifacts note <文件> <文字>` | 给已经归档的文件补一段说明，会被搜索 |
 | `artifacts search <关键词> [--project] [--machine] [--type] [--json]` | 搜索所有机器的产物，打印预览链接 |
 | `artifacts url <文件>` | 打印这个文件的预览链接 |
@@ -230,7 +243,7 @@ pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc �
 在这台 EC2 上真实部署，做端到端验证：
 
 1. `artifacts deploy` 建好 stack；浏览器打开访问地址，没登录时跳到 `/login`，密码错了进不去，密码对了能进。
-2. `artifacts install` 以后，在一个 worktree 里新建 html、md、pptx、png、mp4 各一个，1 分钟内都出现在列表里，每个都有描述和标签。
+2. `artifacts install` 以后，让 agent 在一个 worktree 里新建 html、md、pptx、png、mp4 各一个，并在回复里给出路径，回复后 2 分钟内都出现在列表里，每个都有描述和标签。没提过的文件不上传。
 3. 由 Claude Code 会话产生的文件，`prompt` 是那句需求的原话。
 4. 每种类型都能在预览页正常显示：pptx 显示 PDF 预览，视频能拖进度条。
 5. 改一下 html 再保存，版本数加 1，旧版本能打开。

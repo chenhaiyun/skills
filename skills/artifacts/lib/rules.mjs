@@ -27,13 +27,18 @@ export function classify(file) {
   return type ? { ext, type } : null;
 }
 
+// Claude Code's scratch directory, /tmp/claude-<uid>: its bundled skills and task output, nothing an agent made.
+// Our own uid only, so an eval's "claude-4" output folder still counts.
+const CLAUDE_TMP = `claude-${process.getuid?.() ?? ""}`;
+
 export function isIgnoredDirName(name) {
-  return name.startsWith(".") || IGNORED_DIRS.has(name);
+  return name.startsWith(".") || IGNORED_DIRS.has(name) || name === CLAUDE_TMP;
 }
 
 // A directory holding one of these, outside any git repository, is a copied or unpacked source tree
 // (a repo extracted into /tmp, say). Its hundreds of docs and images are inputs, not something an agent made.
-export const PROJECT_MANIFESTS = ["package.json", "pyproject.toml", "setup.py", "go.mod", "Cargo.toml", "pom.xml"];
+// SKILL.md marks a skill folder copied out to review or test it, logos and example decks included.
+export const PROJECT_MANIFESTS = ["package.json", "pyproject.toml", "setup.py", "go.mod", "Cargo.toml", "pom.xml", "SKILL.md"];
 
 // A web page saved from a site: it names its address on the web (canonical link or og:url), and loads
 // styles, scripts or images from the site's root ("/_next/static/…"). Those were never downloaded, so it

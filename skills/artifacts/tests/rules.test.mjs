@@ -30,6 +30,7 @@ test("walk finds artifacts, honours depth, ignores dirs and old files", async ()
     await w("sub/node_modules/x.md");
     await w("sub/.cache/y.png");
     await w("video/render/frames/f_000001.png");
+    await w(`claude-${process.getuid()}/bundled-skills/2.1.332/dataviz/SKILL.md`);
     await w("code.js");
     await w("empty.md", "");
     await w("old.pdf");
@@ -93,11 +94,14 @@ test("notMadeHere: saved web pages and project copies outside git", async () => 
     await w("repo-src/package.json", "{}");
     const deep = await w("repo-src/docs/guide/intro.md");
     const report = await w("report/summary.md");
+    await w("brandcopy/SKILL.md", "---\nname: brand\n---");
+    const logo = await w("brandcopy/logo/png/mark@512.png");
     const page = await w("pages/a.html", `<link rel="canonical" href="https://e.com/a"><script src="/_next/x.js"></script>`);
     const own = await w("report/index.html", "<h1>hi</h1>");
     assert.match(await notMadeHere(deep, "md", { inRepo: false, roots }), /^in a project copy outside git \(.*repo-src\)$/);
     assert.equal(await notMadeHere(deep, "md", { inRepo: true, roots }), null); // a manifest inside a repo is the project's own
     assert.equal(await notMadeHere(report, "md", { inRepo: false, roots }), null);
+    assert.match(await notMadeHere(logo, "image", { inRepo: false, roots }), /^in a project copy outside git \(.*brandcopy\)$/);
     assert.equal(await notMadeHere(page, "html", { inRepo: false, roots }), "saved web page");
     assert.equal(await notMadeHere(page, "html", { inRepo: true, roots }), "saved web page");
     assert.equal(await notMadeHere(own, "html", { inRepo: false, roots }), null);
