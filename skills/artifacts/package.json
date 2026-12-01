@@ -1,0 +1,20 @@
+{
+  "name": "artifacts",
+  "private": true,
+  "type": "module",
+  "description": "Archive agent artifacts to S3; the CLI and watcher that run on each dev machine.",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "artifacts": "bin/artifacts.mjs"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1181.0",
+    "@aws-sdk/client-cloudformation": "^3.1181.0",
+    "@aws-sdk/client-s3": "^3.1181.0"
+  }
+}

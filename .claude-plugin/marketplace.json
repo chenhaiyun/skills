@@ -14,6 +14,17 @@
       "keywords": ["brand", "pptx", "pdf", "html", "slides", "report", "shadcn", "charts"],
       "license": "MIT",
       "homepage": "https://github.com/tyyzqmf/skills"
+    },
+    {
+      "name": "artifacts",
+      "description": "Auto-archive every agent artifact (md, html, pptx, pdf, images, videos) from your dev machines to S3, with AI descriptions, search and preview on a Lambda Web Function.",
+      "source": "./skills/artifacts",
+      "strict": false,
+      "skills": ["./"],
+      "category": "productivity",
+      "keywords": ["artifacts", "archive", "s3", "lambda", "search", "preview", "agents"],
+      "license": "MIT",
+      "homepage": "https://github.com/tyyzqmf/skills"
     }
   ]
 }
