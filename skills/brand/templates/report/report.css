@@ -44,7 +44,10 @@ body {
 }
 .cover h1 .hl { color: var(--mq-primary); }
 .cover .subtitle { margin-top: 6mm; font-size: 13pt; line-height: 1.5; color: var(--mq-muted); text-align: left; }
-.cover .meta { position: absolute; left: 22mm; bottom: calc(34% + 10mm); color: var(--mq-fg); font-size: 9pt; line-height: 1.9; text-align: left; }
+/* the meta sits in the flow at the foot of the text area, above the art: long titles push it, never cover it */
+.cover .meta { margin-top: auto; padding-top: 8mm; color: var(--mq-fg); font-size: 9pt; line-height: 1.9; text-align: left; }
+.cover { padding-bottom: calc(101mm + 10mm); }  /* 101mm = the art's 34% of 297mm */
+.cover .art-narrow { display: none; }
 .cover .meta b { font-weight: 400; color: var(--mq-muted); display: inline-block; min-width: 14mm; }
 
 .cover.dark { background: var(--mq-bg); color: var(--mq-fg); }  /* data-theme="dark" swaps the --mq-* vars */
@@ -164,7 +167,7 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
   }
   .mq-web .web-header img { height: 22px; }
   .mq-web .cover {
-    width: auto; height: auto; min-height: 560px; max-width: 880px; margin: 32px auto 0; padding: 48px 56px 300px;
+    width: auto; height: auto; min-height: 560px; max-width: 880px; margin: 32px auto 0; padding: 48px 56px 248px;
     border-radius: var(--mq-radius-lg); border: 1px solid var(--mq-border);
   }
   .mq-web .cover .logo { display: none; }  /* the sticky header already carries the logo */
@@ -172,7 +175,7 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
   .mq-web .cover h1 { font-size: clamp(32px, 5vw, 48px); }
   .mq-web .cover .subtitle { font-size: 19px; }
   .mq-web .cover .art { height: 200px; }
-  .mq-web .cover .meta { left: 56px; bottom: 232px; }
+  .mq-web .cover .meta { margin-top: 40px; padding-top: 0; }
   .mq-web .cover .meta { font-size: 14px; }
   .mq-web .cover .meta b { min-width: 44px; }
   /* a 680px reading column on the page background; charts and figures widen to the cover's 880px */
@@ -236,7 +239,8 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
     .mq-web .logo-panel { grid-template-columns: minmax(0, 1fr); }
     .mq-web table { display: block; overflow-x: auto; }
     .mq-web .cover { padding-left: 24px; padding-right: 24px; }
-    .mq-web .cover .meta { left: 24px; }
+    .mq-web .cover .art-wide { display: none; }
+    .mq-web .cover .art-narrow { display: block; }
     .mq-web .stats { flex-direction: column; }
   }
 }

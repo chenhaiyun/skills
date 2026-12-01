@@ -15,8 +15,14 @@ from htmlkit import chart_slot, chromium, hl, page, strip_hl, wait_for_charts
 DECK_CSS = BRAND / "templates" / "deck" / "deck.css"
 T = load_tokens()
 C = T["color"]
-PANEL_W = round(1280 * T["layout"]["slide"]["cover-panel-ratio"])  # the cover's motif panel, px
-PANEL_TEXT_H = 150  # the solid strip under the motif that carries panel_text
+PANEL_TEXT_H = 150  # px: the solid strip under the cover motif that carries panel_text
+PANEL_W = 1280 * T["layout"]["slide"]["cover-panel-ratio"]  # px: the cover panel, as wide as in PPTX
+
+
+def cover_panel(panel_text: bool) -> tuple[float, float]:
+    """The cover motif's area in inches. deck_pptx draws the same area, so both get the same shapes."""
+    sw, sh = T["layout"]["slide"]["size-in"]
+    return sw * T["layout"]["slide"]["cover-panel-ratio"], sh - (PANEL_TEXT_H / 96 if panel_text else 0)
 
 
 def _logo(dark: bool, white: bool = False) -> str:
@@ -54,10 +60,10 @@ def s_cover(c: Ctx, d, i):
     meta = "".join(f'<span{cls}>{html.escape(x)}</span>'
                    for x, cls in ((d.get("author"), ""), (d.get("date"), ' class="mono"')) if x)
     art_h = 720 - (PANEL_TEXT_H if d.get("panel_text") else 0)
-    art = motif.svg(strip_hl(d["title"]), PANEL_W, art_h, dark=True, cls="abs cover-art")
+    art = motif.svg(d["title"], *cover_panel(bool(d.get("panel_text"))), dark=True, cls="abs cover-art")
     return slide("t-cover dark", (
-        art.replace('<svg ', f'<svg style="height:{art_h}px" ', 1)
-        + ('<div class="abs panel"></div>' if d.get("panel_text") else "")
+        art.replace('<svg ', f'<svg style="width:{PANEL_W:g}px;height:{art_h}px" ', 1)
+        + (f'<div class="abs panel" style="width:{PANEL_W:g}px;height:{PANEL_TEXT_H}px"></div>' if d.get("panel_text") else "")
         + f'<img class="abs logo" src="{_logo(True)}" alt="MingfeiQ">'
         + '<div class="abs main">'
         + (f'<div class="k">{hl(d["kicker"])}</div>' if d.get("kicker") else "")

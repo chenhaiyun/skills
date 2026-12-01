@@ -80,8 +80,8 @@ a:active { opacity: .72; }
 .content { left: 72px; right: 72px; top: 262px; bottom: 92px; }
 
 /* ---------------------------------------------------------------- cover */
-.t-cover .cover-art { right: 0; top: 0; width: 461px; }  /* scripts/motif.py, seeded by the cover title */
-.t-cover .panel { right: 0; bottom: 0; width: 461px; height: 150px; background: var(--mq-primary-500); color: var(--mq-on-primary); }
+.t-cover .cover-art { right: 0; top: 0; }  /* scripts/motif.py, seeded by the cover title; size set by deck_html */
+.t-cover .panel { right: 0; bottom: 0; background: var(--mq-primary-500); color: var(--mq-on-primary); }
 .t-cover .logo { left: 72px; top: 58px; height: 33px; }
 .t-cover .main { left: 72px; top: 226px; width: 660px; }
 .t-cover .main .k { color: var(--mq-primary); }
@@ -139,6 +139,7 @@ a:active { opacity: .72; }
 .t-table td:first-child { font-weight: 700; }
 .t-table .num { text-align: right; font-family: var(--mq-font-mono); font-size: .92em; font-variant-numeric: tabular-nums; }
 .t-table th.num { font-family: var(--mq-font-body); }
+.t-table td.num:first-child { font-weight: 400; }  /* as in PPTX: a numeric first column is not bold */
 
 /* ---------------------------------------------------------------- stat / quote / closing */
 .t-stat > .k { left: 72px; top: 154px; color: var(--mq-primary); }

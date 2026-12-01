@@ -23,6 +23,8 @@ def _points(path: str) -> list[tuple[float, float]]:
     """Corner points of an absolute M/H/V/L/Z path such as the logo's mark."""
     pts: list[tuple[float, float]] = []
     x = y = 0.0
+    if re.search(r"[^MHVLZ0-9.\s-]", path):
+        raise SystemExit(f"motif: the mark path {path!r} uses commands other than absolute M/H/V/L/Z")
     for cmd, args in re.findall(r"([MHVLZ])([^MHVLZ]*)", path):
         nums = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", args)]
         if cmd in "ML":
@@ -31,7 +33,7 @@ def _points(path: str) -> list[tuple[float, float]]:
             x = nums[0]
         elif cmd == "V":
             y = nums[0]
-        else:
+        elif cmd == "Z":
             continue
         pts.append((x, y))
     return pts
@@ -64,6 +66,8 @@ def _palette(dark: bool) -> dict:
 def shapes(seed: str, w: float, h: float, dark: bool = False) -> list[tuple]:
     """Shapes filling a w x h box: ("rect", x, y, w, h, fill), ("line", x1, y1, x2, y2, stroke, width),
     ("poly", [(x, y), ...], fill). Units are whatever w and h are in."""
+    if not (w > 0 and h > 0):
+        raise SystemExit(f"motif: the area must be wider and taller than 0; got {w} x {h}")
     pal = _palette(dark)
     seed = " ".join(seed.replace("[[", "").replace("]]", "").split())  # same seed however a builder wraps the title
     rng = random.Random(int.from_bytes(hashlib.sha256(seed.encode("utf-8")).digest()[:8], "big"))
@@ -83,11 +87,11 @@ def shapes(seed: str, w: float, h: float, dark: bool = False) -> list[tuple]:
             out.append(("rect", x, y, pw, ph, pal["grid_bg"]))
             line_w = step / 40
             gx = x + step
-            while gx < x + pw - 1e-6:
+            while gx < x + pw - step * 1e-3:
                 out.append(("line", gx, y, gx, y + ph, pal["grid_line"], line_w))
                 gx += step
             gy = y + step
-            while gy < y + ph - 1e-6:
+            while gy < y + ph - step * 1e-3:
                 out.append(("line", x, gy, x + pw, gy, pal["grid_line"], line_w))
                 gy += step
             s = min(pw, ph) * 0.46

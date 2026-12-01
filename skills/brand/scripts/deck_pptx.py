@@ -25,6 +25,7 @@ from pptx.util import Emu, Inches, Pt
 sys.path.insert(0, str(Path(__file__).parent))
 import motif  # noqa: E402
 from brandlib import contrast, load_tokens, logo_dir, width  # noqa: E402
+from deck_html import cover_panel  # noqa: E402
 from htmlkit import ChartRenderer, normalize_chart  # noqa: E402
 
 T = load_tokens()
@@ -220,10 +221,10 @@ def s_cover(deck, d, idx):
     th = DARK
     s = deck.new(th)
     pw = SW * LAY["cover-panel-ratio"]
-    strip = 150 / 96 if d.get("panel_text") else 0  # the solid strip that carries panel_text (deck_html.py)
-    draw_motif(s, strip_marks(d["title"]), SW - pw, 0, pw, SH - strip, dark=True)
-    if strip:
-        rect(s, SW - pw, SH - strip, pw, strip, C["brand"]["primary"])
+    art_w, art_h = cover_panel(bool(d.get("panel_text")))
+    draw_motif(s, d["title"], SW - art_w, 0, art_w, art_h, dark=True)
+    if art_h < SH:  # the solid strip that carries panel_text
+        rect(s, SW - art_w, art_h, art_w, SH - art_h, C["brand"]["primary"])
     picture_h(s, th["logo"], MX, 0.6, 0.34)
     lw = SW - pw - MX - 0.6
     if d.get("kicker"):
