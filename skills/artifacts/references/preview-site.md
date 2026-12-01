@@ -1,6 +1,6 @@
 # Building a preview site for files
 
-How to build a web page that lists files of mixed types (html, md, pdf, office, images, video) as cards with covers, opens each in a preview page, searches them, and sits behind a password, in any project. This skill's own site follows every rule here, so its code is the worked example: paths below are relative to the skill folder (`web/`, `infra/`). Read the function a rule names before writing your own; copy it when the stack matches (Node.js, no framework).
+How to build a web page that lists files of mixed types (html, md, pdf, office, images, video) as cards with covers, opens each in a preview page, searches them, and sits behind a password, in any project. This skill's own site follows every rule here, so its code is the worked example: paths below are relative to the skill folder (`web/`, `infra/`). Read the function a rule names before writing your own; copy it when the stack matches (Node.js, no framework). Two pieces are shown below as readable code because they are the hardest to get right: `safeKey` and the cover script, which the source keeps minified inside a template string. When a copy here and the source differ, the source is right.
 
 Most rules come from a bug this site shipped and fixed. Each carries its reason, so you can judge a case it doesn't cover.
 
@@ -27,6 +27,22 @@ Treat every file you preview as **untrusted**: agents download pages and scripts
 - A sandboxed page loading `./img.png` next to itself sends a cross-site request, so the session cookie must be `SameSite=None`. That has two consequences. No GET route may change state. POSTs from another site are refused by checking `Sec-Fetch-Site` (`route`).
 - Turn URL paths into storage keys with `safeKey`: decode once, allow only known prefixes, reject `.`, `..`, empty segments, backslashes and control characters. "Once" means the router hands it the still-encoded `url.pathname`; a framework that gives you a decoded path makes a second decode a double decode. Build URLs with `keyPath`, which encodes each segment, so relative links inside an html file still resolve.
 
+  ```js
+  export function safeKey(rawTail, prefixes = ['files/', 'previews/']) {
+    let key;
+    try {
+      key = decodeURIComponent(rawTail); // the one decode; a bad escape such as %zz is a 404, not a 500
+    } catch {
+      return null;
+    }
+    if (!prefixes.some((p) => key.startsWith(p))) return null;
+    if (/[\x00-\x1f\x7f\\]/.test(key)) return null; // control characters and backslashes
+    if (key.split('/').some((s) => s === '' || s === '.' || s === '..')) return null;
+    return key;
+  }
+  export const keyPath = (key) => key.split('/').map(encodeURIComponent).join('/');
+  ```
+
 ## Covers: the cover is the page
 
 A card's cover shows what the preview page will show. A text excerpt laid out like a page looks nothing like the real thing. On this site, saved web pages showed their nav text ("Skip to main content"), and designed reports lost their visuals.
@@ -40,6 +56,47 @@ A card's cover shows what the preview page will show. A text excerpt laid out li
 - pdf and office: the extension cover. When the user wants their real first page, make a PNG of page 1 ahead of time in a separate process (`pdftoppm -png -r 50 -f 1 -l 1`; office files from their PDF preview) and show it like an image. Rendering the PDF with pdf.js inside the site's own page parses untrusted input with the site's origin. pdf.js has shipped exactly that hole: CVE-2024-4367 ran a malicious PDF's script in the hosting page (pdfjs-dist 4.1.392 and earlier).
 - Load frames only near the screen. An `IntersectionObserver` with `rootMargin: '1500px 0px'` creates a new iframe when the card comes near and removes it (`replaceChildren()`) when it leaves. With 200+ cards, a long scroll then keeps 10 to 15 pages alive. Creating a new iframe each time also keeps re-pointed frames out of the list page's back history.
 - When the list resets (a new search), disconnect both observers before clearing the grid.
+
+The cover, readable (the source is the list script in `listPage`, `web/pages.mjs`). The card holds `<div class="cover"><div class="shot"></div></div>`; `fr` is what `coverFrame` returns, `{ src, sandbox, width }`, plus a `title`:
+
+```css
+.cover{position:relative;aspect-ratio:4/3;overflow:hidden}
+.shot{position:absolute;inset:0}
+.shot iframe{position:absolute;left:0;top:0;border:0;background:#fff;pointer-events:none;
+  height:calc(100% / var(--s,1));transform:scale(var(--s,1));transform-origin:0 0}
+```
+
+```js
+// --s = cover width / layout width, kept up to date as the grid resizes
+const fit = new ResizeObserver((entries) => {
+  for (const e of entries) e.target.style.setProperty('--s', String(e.contentRect.width / Number(e.target.dataset.w)));
+});
+const frames = new WeakMap(); // cover element -> fr
+const near = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    const shot = e.target.querySelector('.shot');
+    if (e.isIntersecting && !shot.firstChild) {
+      const fr = frames.get(e.target);
+      const f = document.createElement('iframe');
+      f.setAttribute('sandbox', fr.sandbox); // 'allow-scripts' for html, '' for md
+      f.inert = true;
+      f.title = fr.title;
+      f.style.width = fr.width + 'px'; // 1280 for html, 960 for md
+      f.src = fr.src;
+      shot.append(f);
+    } else if (!e.isIntersecting) shot.replaceChildren(); // frees the page
+  }
+}, { rootMargin: '1500px 0px' });
+
+function frameCover(cover, fr) {
+  cover.dataset.w = fr.width;
+  frames.set(cover, fr);
+  fit.observe(cover);
+  near.observe(cover);
+}
+
+// a new search: fit.disconnect(); near.disconnect(); grid.replaceChildren();
+```
 
 ## Preview page
 
