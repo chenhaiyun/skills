@@ -11,6 +11,7 @@ import { gitInfo } from "./git.mjs";
 import { officeToPdf } from "./media.mjs";
 import { CONTENT_TYPES, MAX_SIZE, classify, fileKey, notMadeHere, previewKey } from "./rules.mjs";
 import { readIndex, updateIndex } from "./index-store.mjs";
+import { NOT_TOLD } from "./told.mjs";
 
 /** The model's tags minus ones that only repeat a metadata field (project, extension, type). */
 function topicTags(tags = [], fields) {
@@ -33,7 +34,8 @@ async function put(s3, bucket, key, file, size, contentType, sha) {
 }
 
 /**
- * The pipeline for one machine. `ctx`: {s3, bedrock, bucket, machine, model, region, roots, log}.
+ * The pipeline for one machine. `ctx`: {s3, bedrock, bucket, machine, model, region, roots, told, log};
+ * `told` is a Told (told.mjs) whose window covers the files being processed.
  * Keeps a cached copy of this machine's index to decide quickly what is already archived.
  */
 export class Pipeline {
@@ -77,6 +79,8 @@ export class Pipeline {
     if (!force) {
       const why = await notMadeHere(absPath, kind.type, { inRepo: Boolean(git.repo), roots: this.ctx.roots });
       if (why) return `skip: ${why}`;
+      await this.ctx.told.refresh();
+      if (!this.ctx.told.has(absPath)) return NOT_TOLD;
     }
     const sha = await sha256(absPath);
     if (prev?.sha256 === sha) {

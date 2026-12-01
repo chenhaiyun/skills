@@ -7,6 +7,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { classify, isIgnoredDirName, walk } from "./rules.mjs";
+import { NOT_TOLD } from "./told.mjs";
+
+// A file nobody has told the user about yet is checked again this often, until a day after it was written.
+const RETRY_EVERY_MS = 60_000;
+const RETRY_FOR_MS = 24 * 3600e3;
 
 /** Runs jobs one at a time; a path queued twice before it runs is processed once. */
 class Queue {
@@ -167,15 +172,43 @@ export function watchRoot(root, onFile, { log, settleMs = 5000, sinceMs = 0, rec
   };
 }
 
-export async function runWatcher({ pipeline, roots, sinceMs, log }) {
+/**
+ * Follow the roots and archive through pipeline. told: the Told the pipeline checks; a file it
+ * skips as not told waits here (path -> mtime) and is queued again once told. Returns a function
+ * that stops watching.
+ */
+export async function runWatcher({ pipeline, told, roots, sinceMs, log, retryEveryMs = RETRY_EVERY_MS }) {
   const live = roots.filter((r) => fs.existsSync(r.path));
   for (const r of roots) if (!live.includes(r)) log(`root ${r.path} does not exist; not watching it`);
+  const waiting = new Map();
   const queue = new Queue((p) => pipeline.process(p, { sinceMs }).then((s) => {
+    if (s === NOT_TOLD) {
+      try {
+        waiting.set(p, fs.statSync(p).mtimeMs);
+      } catch {
+        waiting.delete(p); // gone
+      }
+      return;
+    }
+    waiting.delete(p);
     if (s !== "uploaded" && !["skip: unchanged", "skip: older", "skip: gone"].some((q) => s.startsWith(q))) log(`${s}: ${p}`);
   }), log);
+  const retry = setInterval(async () => {
+    try {
+      await told.refresh();
+    } catch (e) {
+      return log(`reading session logs: ${e.message}`);
+    }
+    for (const [p, mtime] of waiting) {
+      if (Date.now() - mtime > RETRY_FOR_MS) waiting.delete(p);
+      else if (told.has(p)) queue.push(p);
+    }
+  }, retryEveryMs);
+  retry.unref();
 
+  const stops = [() => clearInterval(retry)];
   for (const root of live) {
-    watchRoot(root, (p) => queue.push(p), { log, sinceMs });
+    stops.push(watchRoot(root, (p) => queue.push(p), { log, sinceMs }));
     log(`watching ${root.path}${root.depth === 0 ? " (top level only)" : ""}`);
   }
 
@@ -188,4 +221,5 @@ export async function runWatcher({ pipeline, roots, sinceMs, log }) {
     }
   }
   log(`catch-up queued ${n} candidate file(s)`);
+  return () => stops.forEach((stop) => stop());
 }

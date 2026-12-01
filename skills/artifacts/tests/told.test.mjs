@@ -1,0 +1,83 @@
+// Told against synthetic session logs shaped like real Claude Code and Codex files.
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { Told, pathsIn } from "../lib/told.mjs";
+
+const jsonl = (rows) => rows.map((r) => JSON.stringify(r)).join("\n") + "\n";
+const ts = (ms) => new Date(ms).toISOString();
+const say = (text, t, cwd = "/work/demo") => ({ type: "assistant", cwd, timestamp: ts(t), message: { role: "assistant", content: [{ type: "text", text }] } });
+const tool = (name, input, t, cwd = "/work/demo") => ({ type: "assistant", cwd, timestamp: ts(t), message: { role: "assistant", content: [{ type: "tool_use", id: "t", name, input }] } });
+const cx = (type, payload, t) => ({ timestamp: ts(t), type, payload });
+
+test("pathsIn: absolute, ~/, relative, Markdown links, line numbers, glued Chinese", () => {
+  const got = (text) => pathsIn(text, "/work/demo", "/home/u");
+  assert.deepEqual(got("报告在 `/tmp/r/report.html`。"), ["/tmp/r/report.html"]);
+  assert.deepEqual(got("见 [a.ts:42](/work/demo/src/a.ts:42)"), ["/work/demo/a.ts", "/work/demo/src/a.ts"]);
+  assert.ok(got("写到/tmp/a/x.png里").includes("/tmp/a/x.png"));
+  assert.deepEqual(got("在 ~/notes/plan.md 和 docs/spec.md"), ["/home/u/notes/plan.md", "/work/demo/docs/spec.md"]);
+  assert.deepEqual(got("file:///tmp/f.pdf#page=2"), ["/tmp/f.pdf"]);
+  assert.deepEqual(got("打开 https://example.com/a/b.html 看"), []);
+  assert.deepEqual(got("目录 /tmp/shots/ 下"), ["/tmp/shots"]);
+  assert.deepEqual(got("plain words only"), []);
+  assert.deepEqual(pathsIn("docs/spec.md", null, "/home/u"), []); // relative without a cwd
+});
+
+test("Told: replies and file-writing tools count; tool calls that only read don't", async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), ".told-test-"));
+  try {
+    const now = Date.now();
+    const log = path.join(home, ".claude/projects/-work-demo/s1.jsonl");
+    await fs.mkdir(path.dirname(log), { recursive: true });
+    await fs.writeFile(log, jsonl([
+      { type: "user", timestamp: ts(now - 9e3), message: { role: "user", content: "做个报告" } },
+      tool("Bash", { command: "python shot.py > /tmp/debug/s1.png && cat /tmp/r/notes.md" }, now - 8e3),
+      tool("Write", { file_path: "/work/demo/out/report.html", content: "<h1>" }, now - 7e3),
+      say("截图都在 `/tmp/shots/` 里，对比页 [compare](/tmp/proto/compare.html:1)", now - 6e3),
+      tool("mcp__t3-code__html_preview", { path: "/tmp/viz/chart.html" }, now - 5e3),
+      say("所有临时文件都在 /tmp 和 ~ 下面", now - 4e3),
+    ]));
+    const cxlog = path.join(home, ".codex/sessions/2026/12/01/rollout-2026-12-01T00-00-00-x.jsonl");
+    await fs.mkdir(path.dirname(cxlog), { recursive: true });
+    await fs.writeFile(cxlog, jsonl([
+      cx("session_meta", { id: "x", cwd: "/work/cx" }, now - 9e3),
+      cx("response_item", { type: "custom_tool_call", name: "apply_patch", input: "*** Begin Patch\n*** Add File: docs/plan.md\n+x\n*** End Patch\n" }, now - 8e3),
+      cx("response_item", { type: "function_call", name: "exec_command", arguments: JSON.stringify({ cmd: "convert a.png /work/cx/b.png" }) }, now - 7e3),
+      cx("response_item", { type: "message", role: "assistant", content: [{ type: "output_text", text: "幻灯片在 deck/final.pptx" }] }, now - 6e3),
+    ]));
+    // an old session file is outside the window
+    const old = path.join(home, ".claude/projects/-work-demo/old.jsonl");
+    await fs.writeFile(old, jsonl([say("/tmp/old/report.md", now - 3 * 86400e3)]));
+    await fs.utimes(old, new Date(now - 3 * 86400e3), new Date(now - 3 * 86400e3));
+
+    const told = new Told({ home });
+    await told.refresh();
+    const yes = ["/work/demo/out/report.html", "/tmp/proto/compare.html", "/tmp/shots/a.png", "/tmp/viz/chart.html", "/work/cx/docs/plan.md", "/work/cx/deck/final.pptx"];
+    const no = ["/tmp/debug/s1.png", "/tmp/r/notes.md", "/work/cx/b.png", "/tmp/shots/sub/a.png", "/tmp/x.png", path.join(home, "a.md"), "/tmp/old/report.md"];
+    for (const p of yes) assert.ok(told.has(p), p);
+    for (const p of no) assert.ok(!told.has(p), p);
+
+    // appended lines are read on the next refresh, a half-written last line once it is finished
+    const line = JSON.stringify(say("新的在 /tmp/late/v2.html", now));
+    await fs.appendFile(log, line.slice(0, 40));
+    await told.refresh({ force: true });
+    assert.ok(!told.has("/tmp/late/v2.html"));
+    await fs.appendFile(log, line.slice(40) + "\n");
+    await told.refresh(); // within minRefreshMs: no new read
+    assert.ok(!told.has("/tmp/late/v2.html"));
+    await told.refresh({ force: true });
+    assert.ok(told.has("/tmp/late/v2.html"));
+
+    // a path counts for maxAgeMs after it was told
+    const later = new Told({ home, now: () => now + 2 * 86400e3 });
+    await later.refresh();
+    assert.ok(!later.has("/work/demo/out/report.html"));
+    const wide = new Told({ home, maxAgeMs: 10 * 86400e3 });
+    await wide.refresh();
+    assert.ok(wide.has("/tmp/old/report.md"));
+  } finally {
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});

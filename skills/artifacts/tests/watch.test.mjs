@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { watchRoot } from "../lib/watch.mjs";
+import { NOT_TOLD } from "../lib/told.mjs";
+import { runWatcher, watchRoot } from "../lib/watch.mjs";
 
 const until = async (cond, ms = 5000) => {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) if (cond()) return;
@@ -87,3 +88,27 @@ for (const recursive of [process.platform === "darwin"]) {
     }
   });
 }
+
+test("runWatcher retries a file not told yet once it is told", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-retry-"));
+  try {
+    const file = path.join(dir, "report.html");
+    await fs.writeFile(file, "<h1>");
+    const toldPaths = new Set();
+    const told = { refresh: async () => {}, has: (p) => toldPaths.has(p) };
+    const calls = [];
+    const pipeline = { process: async (p) => (calls.push(p), toldPaths.has(p) ? "uploaded" : NOT_TOLD) };
+    const stop = await runWatcher({ pipeline, told, roots: [{ path: dir }], sinceMs: 0, log: () => {}, retryEveryMs: 50 });
+    await until(() => calls.length >= 1);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(calls.length, 1); // not told: not retried
+    toldPaths.add(file);
+    await until(() => calls.length >= 2);
+    assert.deepEqual(calls, [file, file]);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(calls.length, 2); // archived: no longer waiting
+    stop();
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

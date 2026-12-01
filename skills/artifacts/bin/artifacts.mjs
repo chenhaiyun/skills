@@ -334,20 +334,23 @@ function cmdUninstall() {
 
 // ---------- the commands that use the archive ----------
 
-async function session() {
+// toldAgeMs: how far back session logs count for "told to the user" (a day; backfill uses its --days)
+async function session({ toldAgeMs } = {}) {
   const cfg = loadConfig();
   const a = await aws(cfg.region);
   const out = await a.requireStack(a.cfn, cfg.stack, cfg.region);
   const { Pipeline } = await import("../lib/pipeline.mjs");
-  const pipeline = new Pipeline({ s3: a.s3, bedrock: a.bedrock, bucket: out.BucketName, machine: cfg.machine, model: cfg.model, region: cfg.region, roots: cfg.roots, log });
-  return { cfg, ...a, out, pipeline };
+  const { Told } = await import("../lib/told.mjs");
+  const told = new Told({ maxAgeMs: toldAgeMs });
+  const pipeline = new Pipeline({ s3: a.s3, bedrock: a.bedrock, bucket: out.BucketName, machine: cfg.machine, model: cfg.model, region: cfg.region, roots: cfg.roots, told, log });
+  return { cfg, ...a, out, pipeline, told };
 }
 
 async function cmdWatch() {
-  const { cfg, pipeline } = await session();
+  const { cfg, pipeline, told } = await session();
   const { runWatcher } = await import("../lib/watch.mjs");
   log(`artifacts watcher on ${cfg.machine}, archiving files modified since ${cfg.since}`);
-  await runWatcher({ pipeline, roots: cfg.roots, sinceMs: Date.parse(cfg.since), log });
+  await runWatcher({ pipeline, told, roots: cfg.roots, sinceMs: Date.parse(cfg.since), log });
 }
 
 async function cmdStatus() {
@@ -376,11 +379,13 @@ async function cmdBackfill(args) {
   const days = Number(values.days);
   if (!(days > 0)) die("--days must be a positive number");
   const sinceMs = Date.now() - days * 86400e3;
-  const { cfg, pipeline } = await session();
+  const { cfg, pipeline, told } = await session({ toldAgeMs: days * 86400e3 });
   const { gitInfo } = await import("../lib/git.mjs");
   const known = await pipeline.entries();
   const todo = [];
   const skipped = {};
+  const skip = (k) => { skipped[k] = (skipped[k] ?? 0) + 1; };
+  await told.refresh({ force: true });
   for (const root of cfg.roots) {
     for await (const f of walk(root, sinceMs)) {
       const prev = known[f.path];
@@ -389,8 +394,11 @@ async function cmdBackfill(args) {
       if (git.tracked) continue;
       const why = await notMadeHere(f.path, classify(f.path).type, { inRepo: Boolean(git.repo), roots: cfg.roots });
       if (why) {
-        const k = why.startsWith("saved") ? "抓下来的网页" : "项目副本里的文件";
-        skipped[k] = (skipped[k] ?? 0) + 1;
+        skip(why.startsWith("saved") ? "抓下来的网页" : "项目副本里的文件");
+        continue;
+      }
+      if (!told.has(f.path)) {
+        skip("agent 没跟用户提过的");
         continue;
       }
       todo.push(f);
