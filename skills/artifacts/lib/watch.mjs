@@ -41,7 +41,15 @@ class Queue {
  */
 export function watchRoot(root, onFile, { log, settleMs = 5000, sinceMs = 0, recursive = process.platform === "darwin" } = {}) {
   const timers = new Map();
-  const watchers = new Map();
+  // Linux: dir -> { w, id, kids }. A tree, so removing a directory closes its subtree without
+  // scanning every watch. id is inode plus birth time: ext4 hands a recreated directory the inode
+  // number the deleted one had, so the inode alone can't tell them apart.
+  const nodes = new Map();
+  const idOf = (p) => {
+    const st = fs.lstatSync(p, { bigint: true });
+    return { st, id: `${st.ino}:${st.birthtimeNs}` };
+  };
+  let rootWatcher = null;
   let reported = false;
 
   const settle = (p) => {
@@ -55,33 +63,41 @@ export function watchRoot(root, onFile, { log, settleMs = 5000, sinceMs = 0, rec
   // depth counts directories below the root, as in rules.walk: depth 0 means the root's own files only
   const within = (level) => root.depth === undefined || level <= root.depth;
 
-  const unwatch = (dir) => {
-    for (const [d, w] of watchers) {
-      if (d === dir || d.startsWith(dir + path.sep)) {
-        w.close();
-        watchers.delete(d);
-      }
-    }
+  // Files already in a directory that just appeared (made, or moved in, before it was watched)
+  const sweep = (dir, level) => {
+    (async () => {
+      for await (const f of walk({ path: dir, depth: root.depth === undefined ? undefined : root.depth - level }, sinceMs)) settle(f.path);
+    })().catch((e) => log?.(`walk ${dir}: ${e.message}`));
   };
 
-  const watch = (dir, opts, handler) => {
+  const open = (dir, opts, handler) => {
     try {
-      const w = fs.watch(dir, { persistent: true, ...opts }, handler);
-      w.on("error", () => unwatch(dir));
-      watchers.set(dir, w);
-      return true;
+      return fs.watch(dir, { persistent: true, ...opts }, handler);
     } catch (e) {
       if (["ENOSPC", "EMFILE"].includes(e.code) && !reported) {
         reported = true;
-        log?.(`cannot watch more directories (${e.code}); raise fs.inotify.max_user_watches. First one missed: ${dir}`);
+        const hint = e.code === "ENOSPC" ? "raise fs.inotify.max_user_watches" : "raise the open-file limit";
+        log?.(`cannot watch more directories (${e.code}); ${hint}. First one missed: ${dir}`);
       }
-      return false;
+      return null;
     }
   };
 
-  // Linux: one watch per directory; new directories are watched as they appear.
-  const addTree = (dir, level) => {
-    if (watchers.has(dir) || !watch(dir, {}, (_, name) => name && onEntry(dir, level, name.toString()))) return;
+  const unwatch = (dir) => {
+    const n = nodes.get(dir);
+    if (!n) return;
+    nodes.delete(dir);
+    n.w.close();
+    for (const k of n.kids) unwatch(k);
+    nodes.get(path.dirname(dir))?.kids.delete(dir);
+  };
+
+  const addTree = (dir, level, id) => {
+    const w = open(dir, {}, (_, name) => name && onEntry(dir, level, name.toString()));
+    if (!w) return;
+    w.on("error", () => unwatch(dir));
+    nodes.set(dir, { w, id, kids: new Set() });
+    nodes.get(path.dirname(dir))?.kids.add(dir);
     let ents;
     try {
       ents = fs.readdirSync(dir, { withFileTypes: true });
@@ -89,43 +105,65 @@ export function watchRoot(root, onFile, { log, settleMs = 5000, sinceMs = 0, rec
       return;
     }
     for (const e of ents) {
-      if (e.isDirectory() && !isIgnoredDirName(e.name) && within(level + 1)) addTree(path.join(dir, e.name), level + 1);
+      if (!e.isDirectory() || isIgnoredDirName(e.name) || !within(level + 1)) continue;
+      const sub = path.join(dir, e.name);
+      try {
+        addTree(sub, level + 1, idOf(sub).id);
+      } catch {
+        // removed while we were looking
+      }
     }
   };
 
   const onEntry = (dir, level, name) => {
     const p = path.join(dir, name);
-    if (classify(name)) return settle(p);
-    if (isIgnoredDirName(name) || !within(level + 1)) return;
+    let st, id;
+    try {
+      ({ st, id } = idOf(p));
+    } catch {
+      return unwatch(p); // removed or moved away; a no-op unless it was a watched directory
+    }
+    if (st.isDirectory()) {
+      if (isIgnoredDirName(name) || !within(level + 1)) return;
+      const n = nodes.get(p);
+      if (n?.id === id) return;
+      if (n) unwatch(p); // the same name, a different directory: recreated or swapped in
+      addTree(p, level + 1, id);
+      sweep(p, level + 1);
+    } else if (st.isFile() && classify(name)) {
+      settle(p);
+    }
+  };
+
+  // macOS: one recursive watch per root; names arrive relative to the root. FSEvents reports a
+  // directory moved in as the directory alone, so a new directory is swept for its files.
+  const onRelative = (_, name) => {
+    if (!name) return;
+    const parts = name.toString().split(path.sep);
+    if (!within(parts.length - 1) || parts.slice(0, -1).some(isIgnoredDirName)) return;
+    const p = path.join(root.path, ...parts);
+    if (classify(parts.at(-1))) return settle(p);
+    if (isIgnoredDirName(parts.at(-1)) || !within(parts.length)) return;
     let st;
     try {
       st = fs.lstatSync(p);
     } catch {
-      return unwatch(p); // gone: a removed directory
+      return;
     }
-    if (!st.isDirectory() || watchers.has(p)) return;
-    addTree(p, level + 1);
-    // Files written into the new directory before its watch was in place
-    (async () => {
-      for await (const f of walk({ path: p, depth: root.depth === undefined ? undefined : root.depth - level - 1 }, sinceMs)) settle(f.path);
-    })().catch((e) => log?.(`walk ${p}: ${e.message}`));
+    if (st.isDirectory()) sweep(p, parts.length);
   };
 
-  // macOS: one recursive watch per root; names arrive relative to the root.
-  const onRelative = (_, name) => {
-    if (!name) return;
-    const parts = name.toString().split(path.sep);
-    if (!classify(parts.at(-1)) || !within(parts.length - 1) || parts.slice(0, -1).some(isIgnoredDirName)) return;
-    settle(path.join(root.path, ...parts));
-  };
-
-  if (recursive) watch(root.path, { recursive: root.depth !== 0 }, onRelative);
-  else addTree(root.path, 0);
+  if (recursive) {
+    rootWatcher = open(root.path, { recursive: root.depth !== 0 }, onRelative);
+    rootWatcher?.on("error", (e) => log?.(`watch error under ${root.path}: ${e.message}`));
+  } else {
+    addTree(root.path, 0, idOf(root.path).id);
+  }
 
   return () => {
     for (const t of timers.values()) clearTimeout(t);
-    for (const w of watchers.values()) w.close();
-    watchers.clear();
+    rootWatcher?.close();
+    unwatch(root.path);
   };
 }
 
@@ -133,7 +171,7 @@ export async function runWatcher({ pipeline, roots, sinceMs, log }) {
   const live = roots.filter((r) => fs.existsSync(r.path));
   for (const r of roots) if (!live.includes(r)) log(`root ${r.path} does not exist; not watching it`);
   const queue = new Queue((p) => pipeline.process(p, { sinceMs }).then((s) => {
-    if (s !== "uploaded" && !s.startsWith("skip: unchanged") && !s.startsWith("skip: older")) log(`${s}: ${p}`);
+    if (s !== "uploaded" && !["skip: unchanged", "skip: older", "skip: gone"].some((q) => s.startsWith(q))) log(`${s}: ${p}`);
   }), log);
 
   for (const root of live) {

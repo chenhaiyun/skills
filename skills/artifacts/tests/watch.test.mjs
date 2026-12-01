@@ -53,3 +53,37 @@ test("watchRoot with depth 0 only reports the root's own files", async () => {
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+// Only the mode this platform runs: on Linux, fs.watch's recursive mode is Node's own JS walker,
+// which loses a directory recreated under the same inode; macOS uses FSEvents.
+for (const recursive of [process.platform === "darwin"]) {
+  test(`watchRoot follows directories recreated, swapped or moved in (${recursive ? "recursive watch" : "one watch per directory"})`, async () => {
+    const { execSync } = await import("node:child_process");
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "artifacts-watch-"));
+    const outside = await fs.mkdtemp(path.join(os.tmpdir(), "artifacts-outside-"));
+    await fs.mkdir(path.join(dir, "site"));
+    await fs.mkdir(path.join(dir, "pub"));
+    await fs.mkdir(path.join(outside, "deck", "inner"), { recursive: true });
+    await fs.writeFile(path.join(outside, "deck", "inner", "moved.pptx"), "pptx");
+    const seen = new Set();
+    const stop = watchRoot({ path: dir }, (p) => seen.add(path.relative(dir, p)), { settleMs: 300, recursive });
+    try {
+      // synchronous: both events of each swap reach the watcher in one batch
+      execSync("rm -rf site && mkdir site && mv pub pub.old && mkdir pub", { cwd: dir });
+      execSync(`mv ${path.join(outside, "deck")} ${dir}/`);
+      await new Promise((r) => setTimeout(r, 200));
+      await fs.writeFile(path.join(dir, "site", "after.html"), "<p>");
+      await fs.writeFile(path.join(dir, "pub", "after.md"), "x");
+      await fs.mkdir(path.join(dir, "notes.md"));
+      await new Promise((r) => setTimeout(r, 200));
+      await fs.writeFile(path.join(dir, "notes.md", "inside.md"), "x");
+      await until(() => seen.size >= 4);
+      await new Promise((r) => setTimeout(r, 500));
+      assert.deepEqual([...seen].sort(), ["deck/inner/moved.pptx", "notes.md/inside.md", "pub/after.md", "site/after.html"]);
+    } finally {
+      stop();
+      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(outside, { recursive: true, force: true });
+    }
+  });
+}
