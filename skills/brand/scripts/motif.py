@@ -2,7 +2,8 @@
 
 The same title always gives the same picture, and different titles give different ones, so a cover
 needs no extra field. shapes() is the one geometry; svg() draws it for HTML and PDF, and deck_pptx.py
-draws the same shapes as native PowerPoint shapes.
+draws the same shapes as native PowerPoint shapes. figures.py builds its sample illustrations from the
+same pieces (grid(), _mark(), draw()).
 
 Rules the generator keeps (guidelines.md, 封面图形):
   - colours come from tokens: the primary scale, secondary, the chart blue and, once at most, the accent
@@ -63,6 +64,20 @@ def _palette(dark: bool) -> dict:
             "small": p["300"], "accent": c["brand"]["accent"]}
 
 
+def grid(x: float, y: float, w: float, h: float, step: float, bg: str, line: str) -> list[tuple]:
+    """Grid paper: a filled box ruled every `step`, with lines 1/40 of the step wide."""
+    out: list[tuple] = [("rect", x, y, w, h, bg)]
+    gx = x + step
+    while gx < x + w - step * 1e-3:
+        out.append(("line", gx, y, gx, y + h, line, step / 40))
+        gx += step
+    gy = y + step
+    while gy < y + h - step * 1e-3:
+        out.append(("line", x, gy, x + w, gy, line, step / 40))
+        gy += step
+    return out
+
+
 def shapes(seed: str, w: float, h: float, dark: bool = False) -> list[tuple]:
     """Shapes filling a w x h box: ("rect", x, y, w, h, fill), ("line", x1, y1, x2, y2, stroke, width),
     ("poly", [(x, y), ...], fill). Units are whatever w and h are in."""
@@ -84,16 +99,7 @@ def shapes(seed: str, w: float, h: float, dark: bool = False) -> list[tuple]:
         x, y, pw, ph = (a, 0.0, b - a, h) if along_x else (0.0, a, w, b - a)
         kind = kinds[i]
         if kind == "grid":
-            out.append(("rect", x, y, pw, ph, pal["grid_bg"]))
-            line_w = step / 40
-            gx = x + step
-            while gx < x + pw - step * 1e-3:
-                out.append(("line", gx, y, gx, y + ph, pal["grid_line"], line_w))
-                gx += step
-            gy = y + step
-            while gy < y + ph - step * 1e-3:
-                out.append(("line", x, gy, x + pw, gy, pal["grid_line"], line_w))
-                gy += step
+            out += grid(x, y, pw, ph, step, pal["grid_bg"], pal["grid_line"])
             s = min(pw, ph) * 0.46
             mx = x + rng.uniform(0.12 * pw, max(0.12 * pw, pw - s - 0.12 * pw))
             my = y + rng.uniform(0.12 * ph, max(0.12 * ph, ph - s - 0.12 * ph))
@@ -118,8 +124,13 @@ def shapes(seed: str, w: float, h: float, dark: bool = False) -> list[tuple]:
 
 def svg(seed: str, w: float, h: float, dark: bool = False, cls: str = "motif") -> str:
     """Inline SVG of shapes(); it scales to its box and crops rather than stretches the marks."""
+    return draw(shapes(seed, w, h, dark), w, h, cls)
+
+
+def draw(items: list[tuple], w: float, h: float, cls: str = "motif") -> str:
+    """SVG of rect/line/poly shapes in a w x h box (figures.py draws its illustrations with it too)."""
     parts = []
-    for sh in shapes(seed, w, h, dark):
+    for sh in items:
         if sh[0] == "rect":
             _, x, y, rw, rh, fill = sh
             parts.append(f'<rect x="{x:.2f}" y="{y:.2f}" width="{rw:.2f}" height="{rh:.2f}" fill="{fill}"/>')

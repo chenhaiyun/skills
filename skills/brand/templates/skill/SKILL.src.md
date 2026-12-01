@@ -20,7 +20,7 @@ The user's personal tech and AI consulting brand. Everything they send out shoul
 | Type | titles Space Grotesk Bold, body Inter, Chinese 思源黑体 (Noto Sans SC); JetBrains Mono for code and for numbers that label or count (section, figure and page numbers, dates, table figures) |
 | Logo | `<skill>/logo/` has SVG and PNG; `logo-on-dark` on dark, `logo-white` on brand green, `mark` for small spaces |
 | Area | about 70% neutral, 20% dark, 10% brand colour, with at most 3 brand-colour accents a page |
-| Figures | charts and images share one card with a numbered footer (图 1, 图 2); the cover graphic is drawn from the title by `scripts/motif.py` |
+| Figures | charts and images share one card with a numbered footer (图 1, 图 2); each kind of figure has one way to make it (below); the cover graphic is drawn from the title by `scripts/motif.py` |
 
 The values above were filled in from `<skill>/tokens/tokens.json` when the skill was built. The full guidelines are `references/brand-guidelines.md`, rendered for people as `<skill>/MingfeiQ-brand-guidelines.pdf`.
 
@@ -70,7 +70,20 @@ In a report, charts and images on their own line are numbered 图 1, 图 2 … i
 
 Draw each image for the figure card: about 840 px of drawing room on the web and 158 mm (about 600 px) in the PDF. An SVG with a viewBox about 760 wide and text of 12 units or more reads in both. A wider drawing gets scaled down until its labels are too small to read, so split a large diagram into several figures. Don't add CSS that makes an image or block wider than its column: the build opens the web page and the PDF and stops when anything sticks out of its column or gets cut off by a figure card.
 
-The cover graphic (the bottom of a report cover, the right panel of a deck cover) is drawn from the document title, so the same title always gives the same cover. Don't replace it with photos, gradients or generated images.
+Pick how to make each figure by what it shows. The guidelines (`references/brand-guidelines.md`, 插画与配图) have one row per kind with its sizes and colours, and `<skill>/templates/figures/` has SVG samples drawn to them; copy the closest one and change the data.
+
+- **Values by category or over time, parts of a whole, a profile:** a ```` ```chart ```` block (`bar`, `hbar`, `stacked`, `line`, `area`, `pie`, `radar`).
+- **Two values against each other, before-and-after pairs, a cross table, a distribution, a map:** an SVG drawn like `scatter.svg`, `dumbbell.svg` or `heatmap.svg`.
+- **Steps, the parts of a system, a timeline:** an SVG drawn like `flow.svg` or `arch.svg`.
+- **Conversations and model output:** a blockquote, one paragraph per turn, starting with the role in bold. Code, commands and logs go in a code block and tables in a Markdown table, never as a screenshot of text.
+- **Screenshots:** PNG at 2×, cropped to the app. Frame the spot to look at in a 2 px primary-colour box with a numbered dot. Cover account IDs, emails, keys and internal hosts with a solid block; don't blur them.
+- **Size:** a PNG, JPEG, GIF or WebP shows at most half its pixel width, so export at 2×; 1680 px wide fills the card. Keep a figure no taller than two thirds of its width; split a taller one.
+- **Title and caption:** don't put a title inside the image. The caption is the title and states the conclusion. A chart with transcript excerpts beside it becomes the chart figure plus a blockquote after it.
+- **Fonts:** text in an SVG names the brand font stacks (`font-family` from tokens); the web and PDF builds embed the fonts it uses.
+
+Illustrations only point at the topic, for places outside this toolkit: article and web page headers, share images, covers on other platforms. Report and deck covers get the generated cover graphic, and the body of a document never gets a decorative illustration. Draw them as flat geometry on grid paper with at most one flat object, like `templates/figures/illus-*.svg` (square 1280 × 1280, wide 2000 × 1125, each composed on its own).
+
+The cover graphic (the bottom of a report cover, the right panel of a deck cover) is drawn from the document title, so the same title always gives the same cover. Don't replace it with photos, gradients, 3D renders or generated images, and don't draw robots, brains, glowing circuits, globes or rockets anywhere.
 
 ## Charts
 

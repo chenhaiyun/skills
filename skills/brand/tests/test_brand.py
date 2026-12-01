@@ -24,6 +24,11 @@ def lint_text(text: str, suffix: str = ".md") -> dict[str, list[str]]:
             f"warn:{x.id}": x.hits for x in copy_lint.lint_file(f) if x.level == "WARN"}
 
 
+def png(width: int = 1680, height: int = 900) -> bytes:
+    """The start of a PNG: enough for the report to read its size."""
+    return b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + width.to_bytes(4, "big") + height.to_bytes(4, "big") + b"\x08\x02\x00\x00\x00"
+
+
 def slot_specs(body: str) -> list[dict]:
     """The chart specs in a report body, read back from their slots."""
     import re
@@ -217,7 +222,7 @@ class Figures(unittest.TestCase):
         import report
 
         with tempfile.TemporaryDirectory() as td:
-            (Path(td) / "a.png").write_bytes(b"png")
+            (Path(td) / "a.png").write_bytes(png())
             md = ('```chart\n{"chart": "bar", "categories": ["x"], "series": [{"name": "s", "values": [1]}]}\n```\n\n'
                   "![标准组合标志](a.png)\n")
             body, charts = report.body_html(md, Path(td))
@@ -232,7 +237,7 @@ class Figures(unittest.TestCase):
         chart = '```chart\n{"chart": "bar", "categories": ["</script><b>"], "series": [{"name": "s", "values": [1]}]}\n```'
         with tempfile.TemporaryDirectory() as td:
             for f in ("a.png", "b.png", "c.png"):
-                (Path(td) / f).write_bytes(b"png")
+                (Path(td) / f).write_bytes(png())
             body, _ = report.body_html(f"![甲](a.png)\n\n{chart}\n\n![乙](b.png)\n![丙](c.png)\n", Path(td))
         self.assertLess(body.index("图 1</span>甲"), body.index("图 3</span>乙"))
         self.assertIn("图 4</span>丙", body)  # one image per line: each its own figure
@@ -251,7 +256,7 @@ class Figures(unittest.TestCase):
         import report
 
         with tempfile.TemporaryDirectory() as td:
-            (Path(td) / "a.png").write_bytes(b"png")
+            (Path(td) / "a.png").write_bytes(png())
             for md in ("![](a.png)\n", "![ ](a.png)\n", "![甲](a.png) ![](a.png)\n", "[![](a.png)](https://x.y)\n",
                        "- ![](a.png)\n", "![甲](a.png)\n紧跟一行说明\n"):
                 with self.assertRaises(SystemExit, msg=md):
@@ -261,9 +266,85 @@ class Figures(unittest.TestCase):
         import report
 
         with tempfile.TemporaryDirectory() as td:
-            (Path(td) / "a.png").write_bytes(b"png")
+            (Path(td) / "a.png").write_bytes(png())
             body, _ = report.body_html("图标 ![标志](a.png) 在这里。\n", Path(td))
         self.assertNotIn("mq-figure", body)
+
+    def test_bitmaps_show_at_most_half_their_pixel_width(self):
+        import report
+
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "wide.png").write_bytes(png(1680))
+            (Path(td) / "small.png").write_bytes(png(800, 600))
+            (Path(td) / "d.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 200"/>')
+            body, _ = report.body_html("![宽](wide.png)\n\n![窄](small.png)\n\n![矢量](d.svg)\n", Path(td))
+        self.assertIn('<img style="max-width: min(100%, 840px)" alt="宽"', body)
+        self.assertIn('<img style="max-width: min(100%, 400px)" alt="窄"', body)
+        self.assertNotIn('style="max-width: min(100%, ', body.split('alt="矢量"')[0].rsplit("<img", 1)[1])
+
+    def test_pdf_page_still_embeds_svg_figures(self):
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "d.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"><text font-family="Inter">x</text></svg>')
+            (Path(td) / "p.png").write_bytes(png())
+            body = f'<img src="{(Path(td) / "d.svg").as_uri()}"><img src="{(Path(td) / "p.png").as_uri()}">'
+            out = htmlkit.page("t", body, [], inline=False, charts=False)
+        self.assertIn('src="data:image/svg+xml;base64,', out)
+        self.assertIn(f'src="{(Path(td) / "p.png").as_uri()}"', out)  # a linked page keeps linking bitmaps
+
+    def test_user_style_on_an_image_is_kept(self):
+        import report
+
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "a.png").write_bytes(png(1000))
+            body, _ = report.body_html('![甲](a.png){style="max-height: 200px"}\n', Path(td))
+        self.assertIn('style="max-width: min(100%, 500px); max-height: 200px"', body)
+        self.assertEqual(body.count("style="), 1)
+
+    def test_pixel_width_reads_each_bitmap_format(self):
+        import report
+
+        jpeg = (b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+                b"\xff\xff\xc2\x00\x11\x08\x01\x2c\x02\x58\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01")
+        vp8 = b"RIFF\x00\x00\x00\x00WEBPVP8 \x00\x00\x00\x00\x00\x00\x00\x9d\x01\x2a\xd2\x04\x10\x00"
+        vp8l = b"RIFF\x00\x00\x00\x00WEBPVP8L\x00\x00\x00\x00\x2f" + (1233).to_bytes(4, "little")
+        files = {"a.png": png(1234), "a.gif": b"GIF89a\xd2\x04\x10\x00", "a.jpg": jpeg,
+                 "a.webp": b"RIFF\x00\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x00\x00\x00\x00\xd1\x04\x00\x0f\x00\x00",
+                 "b.webp": vp8, "c.webp": vp8l}
+        with tempfile.TemporaryDirectory() as td:
+            for name, data in files.items():
+                (Path(td) / name).write_bytes(data)
+            self.assertEqual({n: report.pixel_width(Path(td) / n) for n in files},
+                             {"a.png": 1234, "a.gif": 1234, "a.jpg": 600, "a.webp": 1234, "b.webp": 1234, "c.webp": 1234})
+            self.assertIsNone(report.pixel_width(Path(td) / "x.svg"))
+            (Path(td) / "bad.png").write_bytes(b"not a png")
+            (Path(td) / "cut.png").write_bytes(png()[:16])
+            for name in ("bad.png", "cut.png", "gone.png"):  # unreadable, truncated, missing
+                with self.assertRaises(SystemExit, msg=name):
+                    report.pixel_width(Path(td) / name)
+
+    def test_svg_carries_the_brand_fonts_it_names(self):
+        import base64
+
+        def fonts(svg: str) -> str:
+            with tempfile.TemporaryDirectory() as td:
+                f = Path(td) / "f.svg"
+                f.write_text(svg, encoding="utf-8")
+                uri = htmlkit.svg_with_fonts(f)
+            return base64.b64decode(uri.split(",", 1)[1]).decode("utf-8")
+
+        body = brandlib.load_tokens()["font"]["body"]["stack"]
+        out = fonts(f'<svg xmlns="http://www.w3.org/2000/svg" font-family="{body}"><text font-weight="500">节点 A</text></svg>')
+        self.assertEqual(out.count("@font-face { font-family: 'Inter'"), 4)  # every Inter face; the subsets are tiny
+        self.assertIn("format('woff2')", out)
+        self.assertNotIn("JetBrains Mono", out)
+        tricky = fonts('<!-- from <svg> tool --><svg xmlns="http://www.w3.org/2000/svg" aria-label="a > b" '
+                       'font-family="Inter"><text>x</text></svg>')
+        self.assertIn('aria-label="a > b" font-family="Inter"><style>@font-face', tricky)  # after the whole root tag
+        mono = fonts('<svg xmlns="http://www.w3.org/2000/svg"><text font-family="JetBrains Mono">x</text></svg>')
+        self.assertIn("font-family: 'JetBrains Mono'", mono)
+        self.assertNotIn("'Inter'", mono)
+        plain = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>'
+        self.assertEqual(fonts(plain), plain)
 
     def test_contents_lists_the_numbered_sections(self):
         import report
@@ -350,6 +431,32 @@ class Motif(unittest.TestCase):
 
         with self.assertRaises(SystemExit):
             motif.shapes("t", 0, 10)
+
+
+class FigureSamples(unittest.TestCase):
+    def test_committed_samples_match_tokens(self):
+        import figures
+
+        for name, svg in figures.render().items():
+            self.assertEqual((figures.OUT / name).read_text(encoding="utf-8"), svg,
+                             f"templates/figures/{name} is stale: run scripts/figures.py")
+
+    def test_samples_use_only_token_colours_and_readable_text(self):
+        import re
+
+        import figures
+
+        c = brandlib.load_tokens()["color"]
+        allowed = {v.upper() for group in ("brand", "light", "primary-scale") for v in c[group].values()}
+        allowed |= {v.upper() for v in c["chart"]} | {c["dark"]["bg"].upper(), "#FFFFFF"}
+        for name, svg in figures.render().items():
+            used = {h.upper() for h in re.findall(r"#[0-9A-Fa-f]{6}\b", svg)}
+            self.assertLessEqual(used, allowed, name)
+            self.assertFalse([s for s in re.findall(r'font-size="([\d.]+)"', svg) if float(s) < 12], name)
+            if not name.startswith("illus"):
+                self.assertIn(f'viewBox="0 0 {figures.W} ', svg, name)
+                h = float(re.search(r'viewBox="0 0 [\d.]+ ([\d.]+)"', svg).group(1))
+                self.assertLessEqual(h, figures.W * 2 / 3, f"{name}: taller than two thirds of its width")
 
 
 class DeckPptx(unittest.TestCase):
