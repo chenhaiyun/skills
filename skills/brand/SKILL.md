@@ -68,6 +68,8 @@ These rules are why the documents don't read as machine-made. `mq.py` enforces t
 
 In a report, charts and images on their own line are numbered 图 1, 图 2 … in reading order, in the card footer, so the text can say 见图 2. Write an image as `![说明](file.png)` on its own line, with a blank line after it: the plain text in brackets is its caption and its alt text, and an image without it stops the build. The web version of a report has a 680 px text column with 880 px figures; add `toc: true` to the front matter only when the user wants a contents list beside it on wide screens.
 
+Draw each image for the figure card: about 840 px of drawing room on the web and 158 mm (about 600 px) in the PDF. An SVG with a viewBox about 760 wide and text of 12 units or more reads in both. A wider drawing gets scaled down until its labels are too small to read, so split a large diagram into several figures. Don't add CSS that makes an image or block wider than its column: the build opens the web page and the PDF and stops when anything sticks out of its column or gets cut off by a figure card.
+
 The cover graphic (the bottom of a report cover, the right panel of a deck cover) is drawn from the document title, so the same title always gives the same cover. Don't replace it with photos, gradients or generated images.
 
 ## Charts

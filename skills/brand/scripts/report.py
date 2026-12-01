@@ -23,6 +23,7 @@ The cover graphic is drawn from the title (scripts/motif.py): the same title giv
 
 Build only sources you trust: HTML inside the Markdown (needed for blocks such as .stats) is
 copied into the output as written, scripts included. Images must be files in the report's folder.
+The build opens the web page and the PDF and stops when a block is wider than its column.
 
 Token placeholders anywhere in the file, filled from tokens.json at build time:
   {{color.brand.primary}}                the value (hex in lower case)
@@ -41,7 +42,7 @@ import markdown
 
 import motif
 from brandlib import BRAND, load_tokens, logo_dir, token_placeholders
-from htmlkit import chart_slot, chromium, hl, page, strip_hl, wait_for_charts
+from htmlkit import chart_slot, check_overflow, chromium, hl, page, strip_hl, wait_for_charts
 
 REPORT_CSS = BRAND / "templates" / "report" / "report.css"
 
@@ -255,10 +256,28 @@ def build(md_path: Path, out_base: Path, formats: set[str], cover: str = "light"
     if "html" in formats:
         p = Path(f"{out_base}.html")
         p.write_text(web_page(meta, body, cover, charts), encoding="utf-8")
+        try:
+            _check_web(p)
+        except BaseException:
+            p.unlink()  # a page that fails the check (or times out) is not left behind looking finished
+            raise
         written.append(p)
     if "pdf" in formats:
         written.append(_pdf(meta, body, charts, cover, Path(f"{out_base}.pdf")))
     return written
+
+
+def _check_web(p: Path) -> None:
+    """Open the web page at a desktop width; stop if a chart fails or a block sticks out of its column."""
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=chromium())
+        pg = browser.new_page(viewport={"width": 1280, "height": 900})
+        pg.goto(p.resolve().as_uri())
+        wait_for_charts(pg)
+        check_overflow(pg, f"{p.name} (web, 1280 px)")
+        browser.close()
 
 
 def _pdf(meta: dict, body: str, charts: bool, cover: str, out: Path) -> Path:
@@ -280,6 +299,7 @@ def _pdf(meta: dict, body: str, charts: bool, cover: str, out: Path) -> Path:
             src.write_text(doc, encoding="utf-8")
             pg.goto(src.as_uri())
             wait_for_charts(pg)
+            check_overflow(pg, f"{out.name} (PDF page column)")
             dst = tdp / f"{name}.pdf"
             pg.pdf(path=str(dst), format="A4", print_background=True, **kw)
             return dst

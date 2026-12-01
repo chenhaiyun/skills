@@ -208,6 +208,47 @@ def wait_for_charts(pg) -> None:
         _chart_errors(pg)
 
 
+# Elements that stick out of the content box their parent gives them. Report figures and charts widen
+# past the text column on purpose, through negative margins (report.css), so theirs count as room; no
+# other element's do (a too-wide block centred with margin: auto gets a negative used margin too).
+# A box that scrolls (a web pre, a table on a phone) keeps its content reachable, so the walk stops there;
+# a box that clips (a figure card, a print pre) would cut content off, so its children are checked too.
+_OVERFLOW_JS = """() => {
+  const main = document.querySelector('main');
+  if (!main) return [];
+  const out = [];
+  const px = (v) => parseFloat(v) || 0;
+  const walk = (el) => {
+    const r = el.getBoundingClientRect(), ps = getComputedStyle(el);
+    const inL = r.left + px(ps.borderLeftWidth) + px(ps.paddingLeft), inR = r.right - px(ps.borderRightWidth) - px(ps.paddingRight);
+    for (const c of el.children) {
+      const b = c.getBoundingClientRect(), cs = getComputedStyle(c);
+      if (!b.width || cs.position === 'fixed') continue;
+      const bleed = c.matches('.mq-figure, .mq-chart-slot');
+      const left = inL + (bleed ? Math.min(0, px(cs.marginLeft)) : 0) - 1, right = inR - (bleed ? Math.min(0, px(cs.marginRight)) : 0) + 1;
+      // a transform (a deliberately stretched logo) moves the drawing, not the layout: compare its layout width
+      const over = cs.transform !== 'none' ? (c.offsetWidth ?? b.width) > right - left : b.left < left || b.right > right;
+      if (over) {
+        const name = c.tagName.toLowerCase() + (typeof c.className === 'string' && c.className.trim() ? '.' + c.className.trim().split(/\\s+/).join('.') : '');
+        const what = c.getAttribute('alt') || (c.textContent || '').trim().slice(0, 40);
+        out.push(`<${name}> ${Math.round(b.width)}px wide in a ${Math.round(right - left - 2)}px column` + (what ? `: "${what}"` : ''));
+      } else if (cs.overflowX !== 'auto' && cs.overflowX !== 'scroll') walk(c);
+    }
+  };
+  walk(main);
+  return out;
+}"""
+
+
+def check_overflow(pg, where: str) -> None:
+    """Stop when a block in <main> is wider than the column it sits in (a figure or HTML block that breaks out)."""
+    bad = pg.evaluate(_OVERFLOW_JS)
+    if bad:
+        raise SystemExit(f"{where}: wider than the column\n  " + "\n  ".join(bad) +
+                         "\n  Draw figures at the column width, don't add CSS that widens a block past it, and break up"
+                         " text that can't wrap (a long URL or path in a table cell: shorten it or give it link text).")
+
+
 def _chart_errors(pg) -> None:
     errors = pg.evaluate("window.MQ_CHARTS_ERRORS || []")
     if errors:

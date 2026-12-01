@@ -102,8 +102,10 @@ tbody tr:nth-child(even) td { background: var(--mq-bg); }
 td[style*="text-align: right"] { font-family: var(--mq-font-mono); font-size: .92em; font-variant-numeric: tabular-nums; }
 td:first-child, th:first-child { white-space: nowrap; }
 
+/* long links, paths and code wrap instead of running past the column (the build stops on that) */
+main p, main li, main a, main code { overflow-wrap: break-word; }  /* not anywhere: that squeezes table columns */
 code { font-family: var(--mq-font-mono); font-size: .88em; background: var(--mq-bg); padding: .1em .35em; border-radius: var(--mq-radius-sm); }
-pre { background: var(--mq-ink); color: var(--mq-ink-fg); padding: 4mm 5mm; border-radius: var(--mq-radius-md); font-size: 8.5pt; line-height: 1.6; overflow: hidden; break-inside: avoid; text-align: left; }
+pre { background: var(--mq-ink); color: var(--mq-ink-fg); padding: 4mm 5mm; border-radius: var(--mq-radius-md); font-size: 8.5pt; line-height: 1.6; overflow: hidden; break-inside: avoid; text-align: left; white-space: break-spaces; }  /* print can't scroll: long lines wrap */
 pre code { background: none; padding: 0; color: inherit; }
 
 hr { border: 0; height: 0.5pt; background: var(--mq-border); margin: 7mm 0; }
@@ -215,7 +217,7 @@ figcaption, .caption { font-size: 8pt; color: var(--mq-muted); margin-top: 2mm; 
   .mq-web .stats b { font-size: 34px; }
   .mq-web .stats span { font-size: 13px; }
   .mq-web .stats > div { border-top-width: 3px; padding-top: 12px; }
-  .mq-web pre { font-size: 13px; padding: 18px 22px; overflow-x: auto; }
+  .mq-web pre { font-size: 13px; padding: 18px 22px; overflow-x: auto; white-space: pre; }
   .mq-web .mq-chart-slot { height: 400px; margin: 24px 0 8px; font-size: 15px; }
   .mq-web figcaption, .mq-web .caption { font-size: 13px; }
   .mq-web ul > li::before { width: 6px; height: 6px; left: -18px; }
