@@ -110,12 +110,15 @@ function codexIdFromName(file) {
 
 // ---------- matching a tool call to the file ----------
 
-function makeTarget(absPath, home) {
+export function makeTarget(absPath, home) {
   const abs = path.resolve(absPath);
-  const needles = [abs];
-  const rel = path.relative(home, abs);
-  if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) needles.push(`~/${rel}`);
-  return { abs, base: path.basename(abs), needles, home };
+  const dir = path.dirname(abs);
+  return { abs, base: path.basename(abs), dir, needles: withTilde(abs, home), dirNeedles: withTilde(dir, home), home };
+}
+
+function withTilde(p, home) {
+  const rel = path.relative(home, p);
+  return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? [p, `~/${rel}`] : [p];
 }
 
 const PATH_CHAR = /[\w.\-/~]/;
@@ -127,6 +130,18 @@ function hasPath(s, needle, beforeChars) {
     const before = i > 0 ? s[i - 1] : "";
     const after = s[i + needle.length] ?? "";
     if ((!before || !beforeChars.test(before)) && (!after || !NAME_CHAR.test(after))) return true;
+  }
+  return false;
+}
+
+// dir occurs in s as a whole path, with at most a trailing slash: `cp a.html /w/out/` names /w/out, not /w/out/sub
+function hasDir(s, dir) {
+  for (let i = s.indexOf(dir); i !== -1; i = s.indexOf(dir, i + 1)) {
+    const before = i > 0 ? s[i - 1] : "";
+    let j = i + dir.length;
+    if (s[j] === "/") j++;
+    const after = s[j] ?? "";
+    if ((!before || !PATH_CHAR.test(before)) && (!after || !PATH_CHAR.test(after))) return true;
   }
   return false;
 }
@@ -149,22 +164,31 @@ function cdDirs(text, cwd, home) {
 // `W=/some/dir` assignments in a shell command, so `> $W/report.html` resolves like the shell would
 const ASSIGN = /(?:^|[\s;&|(])([A-Za-z_]\w*)=(?:"([^"]*)"|'([^']*)'|([^\s;&|)]+))/g;
 
-function expandVars(text, home) {
-  const vars = { HOME: home };
-  for (const m of text.matchAll(ASSIGN)) vars[m[1]] = m[2] ?? m[3] ?? m[4];
-  return text.replace(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g, (all, a, b) => vars[a ?? b] ?? all);
+const VAR = /\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g;
+
+// pwd is where the command runs ($PWD); assignments expand in order, so `W=$PWD/out` works
+function expandVars(text, home, pwd) {
+  const vars = { HOME: home, ...(pwd ? { PWD: pwd } : {}) };
+  const expand = (t) => t.replace(VAR, (all, a, b) => vars[a ?? b] ?? all);
+  for (const m of text.matchAll(ASSIGN)) vars[m[1]] = expand(m[2] ?? m[3] ?? m[4]);
+  return expand(text);
 }
 
 /** Whether a tool call (all its string arguments joined, plus the cwd it ran in) refers to the target. */
 export function mentions(raw, cwd, target) {
   if (!raw.includes(target.base)) return false;
-  const text = raw.includes("$") ? expandVars(raw, target.home) : raw;
+  const text = raw.includes("$") ? expandVars(raw, target.home, cdDirs(raw, cwd, target.home).at(-1) ?? cwd) : raw;
   for (const n of target.needles) if (hasPath(text, n, NAME_CHAR)) return true;
+  // copied or moved into its folder: `cp /tmp/a.pptx /w/out/` names the folder and the file name
+  const named = hasPath(text, target.base, NAME_CHAR);
+  if (named && target.dirNeedles.some((d) => hasDir(text, d))) return true;
   const cds = cdDirs(text, cwd, target.home);
   for (const dir of cds.length ? cds : [cwd]) {
     if (!dir) continue;
     const rel = path.relative(dir, target.abs);
     if (rel && !rel.startsWith("..") && !path.isAbsolute(rel) && hasPath(text, rel, PATH_CHAR)) return true;
+    const relDir = path.relative(dir, target.dir);
+    if (named && relDir && !relDir.startsWith("..") && !path.isAbsolute(relDir) && hasDir(text, relDir)) return true;
   }
   return false;
 }

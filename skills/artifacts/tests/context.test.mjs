@@ -176,11 +176,26 @@ test("humanText", () => {
 });
 
 test("shell variables in a command resolve before matching", async () => {
-  const { mentions } = await import("../lib/context.mjs");
-  const target = { abs: "/w/demo/out/report.html", base: "report.html", needles: ["/w/demo/out/report.html"], home: "/home/u" };
+  const { mentions, makeTarget } = await import("../lib/context.mjs");
+  const target = makeTarget("/w/demo/out/report.html", "/home/u");
   assert.equal(mentions('W=/w/demo; cat > $W/out/report.html <<EOF', "/elsewhere", target), true);
   assert.equal(mentions('W="/w/demo"; cp a ${W}/out/report.html', "/elsewhere", target), true);
   assert.equal(mentions('cat $W/out/report.html', "/elsewhere", target), false);
+  // $PWD is the directory the command runs in, also inside another variable's value
+  assert.equal(mentions('W=$PWD/out; cat > $W/report.html', "/w/demo", target), true);
+  assert.equal(mentions('cd /w/demo && W="$PWD/out" && cp a $W/report.html', "/elsewhere", target), true);
+  assert.equal(mentions('W=$PWD/out; cat > $W/report.html', "/elsewhere", target), false);
+});
+
+test("copying or moving a file into its directory counts", async () => {
+  const { mentions, makeTarget } = await import("../lib/context.mjs");
+  const target = makeTarget("/w/demo/out/report.html", "/home/u");
+  assert.equal(mentions("cp /tmp/x/report.html /w/demo/out/", "/elsewhere", target), true);
+  assert.equal(mentions('mv "/tmp/report.html" /w/demo/out', "/elsewhere", target), true);
+  assert.equal(mentions("cp report.html out/", "/w/demo", target), true);
+  // another file of the same name in a subfolder is not this one
+  assert.equal(mentions("cp report.html /w/demo/out/sub/", "/elsewhere", target), false);
+  assert.equal(mentions("ls /w/demo/out/ && cat report.html.bak", "/elsewhere", target), false);
 });
 
 test("a message queued mid-turn is a human prompt; T3 child-task notices are not", async () => {
