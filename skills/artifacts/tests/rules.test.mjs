@@ -70,6 +70,20 @@ test("isSavedWebPage: a page saved from a site, not one an agent wrote", async (
   assert.equal(isSavedWebPage(`<script>const t = '<link rel="canonical" href="https://e.com/">';</script><script src="/app.js"></script>`), false);
 });
 
+test("isSavedWebPage stays linear on hostile input", async () => {
+  const { isSavedWebPage } = await import("../lib/rules.mjs");
+  const big = 512 * 1024;
+  for (const unit of ["<!--", "<link ", "<script>", "<meta a", "<img src=/" + "a".repeat(5000)]) {
+    const t = Date.now();
+    assert.equal(isSavedWebPage(unit.repeat(Math.ceil(big / unit.length)).slice(0, big)), false);
+    assert.ok(Date.now() - t < 500, `${JSON.stringify(unit.slice(0, 10))} took ${Date.now() - t} ms`);
+  }
+  const t = Date.now();
+  isSavedWebPage("<link " + "a".repeat(big)); // one huge unclosed tag
+  isSavedWebPage("<link " + "a".repeat(big) + ">");
+  assert.ok(Date.now() - t < 500);
+});
+
 test("notMadeHere: saved web pages and project copies outside git", async () => {
   const { notMadeHere } = await import("../lib/rules.mjs");
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-copy-"));

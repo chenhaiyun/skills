@@ -37,8 +37,8 @@ export const PROJECT_MANIFESTS = ["package.json", "pyproject.toml", "setup.py", 
 
 // A web page saved from a site: it names its address on the web (canonical link or og:url), and loads
 // styles, scripts or images from the site's root ("/_next/static/…"). Those were never downloaded, so it
-// can't be shown as it looked. Comments and inline script bodies are dropped first: a starter template can
-// carry a commented-out canonical link.
+// can't be shown as it looked. Comments and inline script bodies don't count: a starter template can carry
+// a commented-out canonical link.
 const ATTR = /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
 const LOADING_RELS = /\b(?:stylesheet|preload|modulepreload)\b/i;
 const WEB_URL = /^https?:\/\//i;
@@ -50,18 +50,43 @@ function attrs(tag) {
   return a;
 }
 
-/** Whether html text is a page saved from a website (see above). */
+// Longer than this is no real <link>/<meta>/<script>/<img> tag; skipping it keeps attrs() cheap.
+const MAX_TAG = 4096;
+
+/**
+ * Whether html text is a page saved from a website (see above). One indexOf scan over the text: archived
+ * files are untrusted, and a regex over unclosed comments or tags would take quadratic time.
+ */
 export function isSavedWebPage(html) {
-  const text = html.replace(/<!--[\s\S]*?-->/g, "").replace(/(<script\b[^>]*>)[\s\S]*?<\/script>/gi, "$1");
+  const lower = html.replace(/[A-Z]+/g, (s) => s.toLowerCase()); // ASCII only, so offsets match html
   let address = false;
   let rooted = false;
-  for (const [tag, name] of text.matchAll(/<(link|meta|script|img)\b[^>]*>/gi)) {
-    const a = attrs(tag);
-    const n = name.toLowerCase();
-    if (n === "link" && /\bcanonical\b/i.test(a.rel ?? "") && WEB_URL.test(a.href ?? "")) address = true;
-    if (n === "meta" && (a.property ?? "").toLowerCase() === "og:url" && WEB_URL.test(a.content ?? "")) address = true;
-    if ((n === "script" || n === "img") && fromRoot(a.src)) rooted = true;
-    if (n === "link" && LOADING_RELS.test(a.rel ?? "") && fromRoot(a.href)) rooted = true;
+  for (let i = lower.indexOf("<"); i !== -1 && !(address && rooted); i = lower.indexOf("<", i + 1)) {
+    if (lower.startsWith("<!--", i)) {
+      const close = lower.indexOf("-->", i + 4);
+      if (close === -1) break;
+      i = close + 2;
+      continue;
+    }
+    const m = /^<(link|meta|script|img)\b/.exec(lower.slice(i, i + 8));
+    if (!m) continue;
+    const end = lower.indexOf(">", i);
+    if (end === -1) break;
+    if (end - i <= MAX_TAG) {
+      const a = attrs(html.slice(i, end + 1));
+      const n = m[1];
+      if (n === "link" && /\bcanonical\b/i.test(a.rel ?? "") && WEB_URL.test(a.href ?? "")) address = true;
+      if (n === "meta" && (a.property ?? "").toLowerCase() === "og:url" && WEB_URL.test(a.content ?? "")) address = true;
+      if ((n === "script" || n === "img") && fromRoot(a.src)) rooted = true;
+      if (n === "link" && LOADING_RELS.test(a.rel ?? "") && fromRoot(a.href)) rooted = true;
+    }
+    i = end;
+    if (m[1] === "script") {
+      // tags written inside an inline script's code don't count
+      const close = lower.indexOf("</script", end);
+      if (close === -1) break;
+      i = close;
+    }
   }
   return address && rooted;
 }
