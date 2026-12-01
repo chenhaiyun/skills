@@ -60,6 +60,14 @@ test("isSavedWebPage: a page saved from a site, not one an agent wrote", async (
   // protocol-relative is not root-relative
   assert.equal(isSavedWebPage(`<link rel="canonical" href="https://e.com/"><script src="//cdn.e.com/a.js"></script>`), false);
   assert.equal(isSavedWebPage(`<p>link rel=canonical href=https://e.com and src="/x"</p>`), false);
+  // attributes in either order
+  assert.equal(isSavedWebPage(`<link href="https://e.com/x" rel="canonical"><link href="/_next/a.css" rel="stylesheet">`), true);
+  assert.equal(isSavedWebPage(`<meta content='https://e.com/x' property='og:url'><img src=/a.png>`), true);
+  // a site an agent built for a known domain: an icon at the root loads nothing that matters
+  assert.equal(isSavedWebPage(`<link rel="canonical" href="https://acme.example/"><link rel="icon" href="/favicon.svg">`), false);
+  // a starter template's commented-out canonical, and tags inside inline script, don't count
+  assert.equal(isSavedWebPage(`<!-- <link rel="canonical" href="https://client.example/"> --><img src="/hero.jpg">`), false);
+  assert.equal(isSavedWebPage(`<script>const t = '<link rel="canonical" href="https://e.com/">';</script><script src="/app.js"></script>`), false);
 });
 
 test("notMadeHere: saved web pages and project copies outside git", async () => {
@@ -79,6 +87,13 @@ test("notMadeHere: saved web pages and project copies outside git", async () => 
     assert.equal(await notMadeHere(page, "html", { inRepo: false, roots }), "saved web page");
     assert.equal(await notMadeHere(page, "html", { inRepo: true, roots }), "saved web page");
     assert.equal(await notMadeHere(own, "html", { inRepo: false, roots }), null);
+    // gone or unreadable: left to the pipeline's own checks
+    assert.equal(await notMadeHere(path.join(dir, "report", "gone.html"), "html", { inRepo: false, roots }), null);
+    if (process.getuid?.() !== 0) {
+      await fs.chmod(own, 0o000);
+      assert.equal(await notMadeHere(own, "html", { inRepo: false, roots }), null);
+      await fs.chmod(own, 0o644);
+    }
     // the watch root itself holding a manifest doesn't make everything under it a copy
     await w("package.json", "{}");
     assert.equal(await notMadeHere(report, "md", { inRepo: false, roots }), null);

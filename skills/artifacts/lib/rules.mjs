@@ -35,15 +35,35 @@ export function isIgnoredDirName(name) {
 // (a repo extracted into /tmp, say). Its hundreds of docs and images are inputs, not something an agent made.
 export const PROJECT_MANIFESTS = ["package.json", "pyproject.toml", "setup.py", "go.mod", "Cargo.toml", "pom.xml"];
 
-// A web page saved from a site: it names its address on the web, and loads styles or scripts from the
-// site's root ("/_next/static/…"). Those were never downloaded, so it can't be shown as it looked.
-const PAGE_ADDRESS = /^<(?:link\b[^>]*\brel=["']?canonical\b|meta\b[^>]*\bproperty=["']?og:url\b)[^>]*["'=]https?:\/\//i;
-const ROOT_RESOURCE = /^<(?:link|script|img)\b[^>]*\s(?:href|src)=["']?\/(?!\/)/i;
+// A web page saved from a site: it names its address on the web (canonical link or og:url), and loads
+// styles, scripts or images from the site's root ("/_next/static/…"). Those were never downloaded, so it
+// can't be shown as it looked. Comments and inline script bodies are dropped first: a starter template can
+// carry a commented-out canonical link.
+const ATTR = /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
+const LOADING_RELS = /\b(?:stylesheet|preload|modulepreload)\b/i;
+const WEB_URL = /^https?:\/\//i;
+const fromRoot = (url) => typeof url === "string" && url.startsWith("/") && !url.startsWith("//");
 
-/** Whether html text is a page saved from a website (see PAGE_ADDRESS and ROOT_RESOURCE). */
+function attrs(tag) {
+  const a = {};
+  for (const m of tag.matchAll(ATTR)) a[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4];
+  return a;
+}
+
+/** Whether html text is a page saved from a website (see above). */
 export function isSavedWebPage(html) {
-  const tags = html.match(/<(?:link|meta|script|img)\b[^>]*>/gi) ?? [];
-  return tags.some((t) => PAGE_ADDRESS.test(t)) && tags.some((t) => ROOT_RESOURCE.test(t));
+  const text = html.replace(/<!--[\s\S]*?-->/g, "").replace(/(<script\b[^>]*>)[\s\S]*?<\/script>/gi, "$1");
+  let address = false;
+  let rooted = false;
+  for (const [tag, name] of text.matchAll(/<(link|meta|script|img)\b[^>]*>/gi)) {
+    const a = attrs(tag);
+    const n = name.toLowerCase();
+    if (n === "link" && /\bcanonical\b/i.test(a.rel ?? "") && WEB_URL.test(a.href ?? "")) address = true;
+    if (n === "meta" && (a.property ?? "").toLowerCase() === "og:url" && WEB_URL.test(a.content ?? "")) address = true;
+    if ((n === "script" || n === "img") && fromRoot(a.src)) rooted = true;
+    if (n === "link" && LOADING_RELS.test(a.rel ?? "") && fromRoot(a.href)) rooted = true;
+  }
+  return address && rooted;
 }
 
 /** The nearest directory above absPath, below its watch root, that holds a project manifest; or null. */
@@ -69,7 +89,14 @@ export async function projectCopyDir(absPath, roots = []) {
  */
 export async function notMadeHere(absPath, type, { inRepo, roots }) {
   if (type === "html") {
-    const fh = await fs.open(absPath);
+    let fh;
+    try {
+      fh = await fs.open(absPath);
+    } catch (e) {
+      // Gone, or another user's file in /tmp: the pipeline's own checks decide what to do with it.
+      if (["ENOENT", "EACCES", "EPERM", "EISDIR"].includes(e.code)) return null;
+      throw e;
+    }
     try {
       const { buffer, bytesRead } = await fh.read(Buffer.alloc(512 * 1024), 0, 512 * 1024, 0);
       if (isSavedWebPage(buffer.toString("utf8", 0, bytesRead))) return "saved web page";
