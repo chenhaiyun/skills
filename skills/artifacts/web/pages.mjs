@@ -425,7 +425,8 @@ function stage(entry, versionId, markdownTooLarge) {
 }
 
 // The button stays hidden where the browser can't put an element full screen (iPhone Safari); Esc leaves full screen.
-const FULL_SCREEN = `<script>{const b=document.querySelector('[data-full]');if(b&&document.fullscreenEnabled){b.hidden=false;b.onclick=()=>document.querySelector('.stage').requestFullscreen()}}</script>`;
+// Focus moves into the preview so arrow keys scroll it and space plays the video, not the page behind.
+const FULL_SCREEN = `<script>{const b=document.querySelector('[data-full]');if(b&&document.fullscreenEnabled){b.hidden=false;b.onclick=()=>{const s=document.querySelector('.stage');s.requestFullscreen().then(()=>s.querySelector('iframe,video')?.focus())}}}</script>`;
 
 /**
  * versions: [{versionId, lastModified, size}] newest first. versionId: the version being viewed, or null for the latest.
