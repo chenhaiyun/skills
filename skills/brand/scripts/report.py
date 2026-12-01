@@ -4,6 +4,8 @@ Used through `mq.py report`. Front matter (optional, between --- lines at the to
   title: 企业 AI [[落地]]路线图     ([[...]] = highlighted in brand colour)
   subtitle / kicker / author / date / client
   footer: short title for the running footer (defaults to title)
+  toc: true                             web version only: a numbered contents list on the left of wide
+                                        screens (default false; the PDF never has one)
 
 Markdown extras:
   # Heading                              numbered section (01, 02 ...; new page in PDF)
@@ -12,6 +14,11 @@ Markdown extras:
   {"chart": "bar", "categories": [...], "series": [{"name": "...", "values": [...]}]}
   ```
   <div class="stats">...</div>           stat row (see templates/report/example-report.md)
+  ![说明](chart.png)                      an image on its own line: a figure card with its caption
+
+Charts and stand-alone images are numbered 图 1, 图 2 ... in reading order, in the card footer. An
+image's text in ![...] is both its caption and its alt text, so an image without one stops the build.
+The cover graphic is drawn from the title (scripts/motif.py): the same title gives the same cover.
 
 Build only sources you trust: HTML inside the Markdown (needed for blocks such as .stats) is
 copied into the output as written, scripts included. Images must be files in the report's folder.
@@ -31,6 +38,7 @@ from pathlib import Path
 
 import markdown
 
+import motif
 from brandlib import BRAND, load_tokens, logo_dir, token_placeholders
 from htmlkit import chart_slot, chromium, hl, page, strip_hl, wait_for_charts
 
@@ -92,21 +100,59 @@ def body_html(md_src: str, base: Path) -> tuple[str, bool]:
     out = md.convert(src)
     # local images become checked file:// URIs, so page() can verify them and the HTML can embed them
     out = re.sub(r'src="(?!(?:https?|data):)([^"]+)"', lambda m: f'src="{_local_image(m.group(1), base)}"', out)
-    return out, n_charts > 0
+    return number_figures(out), n_charts > 0
 
 
-def cover_html(meta: dict, mode: str) -> str:
+_FIGURES = re.compile(
+    r'<div class="mq-chart-slot" data-mq-chart><script type="application/json">(?P<spec>.*?)</script></div>'
+    r'|<p>\s*(?P<img><img [^>]*>)\s*</p>', re.S)
+
+
+def number_figures(body: str) -> str:
+    """Charts and stand-alone images become figures numbered 图 1, 图 2 ... in reading order.
+
+    A chart gets the number in its card footer; an image is wrapped in the same card frame with the
+    number and its ![caption] below. An image without a caption stops the build.
+    """
+    from urllib.parse import unquote, urlparse
+
+    n = 0
+
+    def repl(m):
+        nonlocal n
+        n += 1
+        no = f"图 {n}"
+        if m.group("spec") is not None:
+            spec = json.loads(m.group("spec").replace("<\\/", "</"))
+            data = json.dumps({**spec, "figure": no}, ensure_ascii=False).replace("</", "<\\/")
+            return f'<div class="mq-chart-slot" data-mq-chart><script type="application/json">{data}</script></div>'
+        img = m.group("img")
+        alt = re.search(r'alt="([^"]*)"', img)
+        if not alt or not alt.group(1).strip():
+            src = re.search(r'src="([^"]*)"', img)
+            name = Path(unquote(urlparse(src.group(1)).path)).name if src else "?"
+            raise SystemExit(f"image {name}: add a caption, ![说明]({name}); it is the figure caption and the alt text")
+        return (f'<figure class="mq-figure"><div class="mq-figure-img">{img}</div>'
+                f'<figcaption><span class="fig-no">{no}</span>{alt.group(1).strip()}</figcaption></figure>')
+
+    return _FIGURES.sub(repl, body)
+
+
+def cover_html(meta: dict, mode: str, web: bool = False) -> str:
+    """The cover: logo, titles, meta, and the title-seeded motif across the bottom (A4 mm or web px)."""
+    w, h = (880, 200) if web else (210, 101)
+    art = motif.svg(strip_hl(meta.get("title", "")), w, h, dark=mode == "dark", cls="art")
     logo = logo_dir() / ("logo-on-dark.svg" if mode == "dark" else "logo.svg")
     labels = {"client": "客户", "author": "作者", "date": "日期"}
-    meta_html = "<br>".join(f"<b>{labels[k]}</b>{html.escape(meta[k])}" for k in labels if meta.get(k))
+    meta_html = "<br>".join(f"<b>{labels[k]}</b>" + (f'<span class="num">{html.escape(meta[k])}</span>' if k == "date"
+                                                     else html.escape(meta[k])) for k in labels if meta.get(k))
     sub = f'<div class="subtitle">{hl(meta["subtitle"])}</div>' if meta.get("subtitle") else ""
     return (
         f'<section class="cover {mode}"{' data-theme="dark"' if mode == "dark" else ""}>'
         f'<img class="logo" src="{logo.as_uri()}" alt="MingfeiQ">'
         f'<div class="titles">' + (f'<div class="kicker">{html.escape(meta["kicker"])}</div>' if meta.get("kicker") else "") +
-        f'<h1>{hl(meta.get("title", "Untitled"))}</h1>{sub}</div><div class="band"></div>'
-        f'<img class="mark-big" src="{(logo_dir() / "mark-white.svg").as_uri()}" alt="">'
-        f'<div class="meta">{meta_html}</div></section>'
+        f'<h1>{hl(meta.get("title", "Untitled"))}</h1>{sub}</div>'
+        + (f'<div class="meta">{meta_html}</div>' if meta_html else "") + f"{art}</section>"
     )
 
 
@@ -117,9 +163,44 @@ def web_page(meta: dict, body: str, cover: str, charts: bool) -> str:
               f'<span>{html.escape(meta.get("kicker", ""))}</span></header>')
     footer = (f'<footer class="web-footer"><span>MingfeiQ</span>'
               f'<span>{html.escape(strip_hl(meta.get("footer") or title))}</span></footer>')
-    hero = cover_html(meta, cover) if cover != "none" else ""
-    return page(title, f"{header}{hero}<main>{body}</main>{footer}", [REPORT_CSS], inline=True, charts=charts,
+    hero = cover_html(meta, cover, web=True) if cover != "none" else ""
+    toc = meta.get("toc", "false")
+    if toc not in ("true", "false"):
+        raise SystemExit(f"front matter toc: write true or false; got {toc!r}")
+    nav = script = ""
+    if toc == "true":
+        body, nav = contents(body)
+        script = TOC_SCRIPT if nav else ""  # after <main>, so the headings exist when it runs
+    return page(title, f"{header}{hero}{nav}<main>{body}</main>{footer}{script}", [REPORT_CSS], inline=True, charts=charts,
                 body_attrs='class="mq-web"', description=meta.get("subtitle", ""))
+
+
+TOC_SCRIPT = """<script>
+(() => {
+  const links = new Map([...document.querySelectorAll('.web-toc a')].map(a => [a.hash.slice(1), a]));
+  const seen = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    links.forEach(a => a.removeAttribute('aria-current'));
+    links.get(e.target.id)?.setAttribute('aria-current', 'true');
+  }), { rootMargin: '0px 0px -70% 0px' });
+  links.forEach((_, id) => { const h = document.getElementById(id); if (h) seen.observe(h); });
+})();
+</script>"""
+
+
+def contents(body: str) -> tuple[str, str]:
+    """Give each numbered section (h1) an id and build the numbered contents list for the web version."""
+    items = []
+
+    def repl(m):
+        items.append(re.sub(r"<[^>]+>", "", m.group(1)).strip())
+        return f'<h1 id="s{len(items)}">{m.group(1)}</h1>'
+
+    body = re.sub(r"<h1>(.*?)</h1>", repl, body, flags=re.S)
+    if not items:
+        return body, ""
+    links = "".join(f'<a href="#s{i}"><b>{i:02d}</b>{html.escape(t, quote=False)}</a>' for i, t in enumerate(items, 1))
+    return body, f'<nav class="web-toc" aria-label="目录">{links}</nav>'
 
 
 def header_footer(meta: dict) -> tuple[str, str]:
@@ -133,7 +214,8 @@ def header_footer(meta: dict) -> tuple[str, str]:
     header = (f'<div style="{base}padding-bottom:3mm;border-bottom:0.5px solid {t["light"]["border"]}">'
               f'{logo_svg}<span>{html.escape(meta.get("kicker", ""))}</span></div>')
     footer = (f'<div style="{base}"><span>{footer_title}</span>'
-              f'<span style="color:{t["brand"]["primary-text"]}"><span class="pageNumber"></span>'
+              f'<span style="color:{t["brand"]["primary-text"]};font-family:{tokens["font"]["mono"]["stack"]}">'
+              f'<span class="pageNumber"></span>'
               f' / <span class="totalPages"></span></span></div>')
     return header, footer
 

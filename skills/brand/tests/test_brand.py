@@ -203,6 +203,73 @@ class Security(unittest.TestCase):
                 report.body_html("![x](/etc/hostname)", Path(td))
 
 
+class Figures(unittest.TestCase):
+    def test_charts_and_images_share_one_numbering(self):
+        import report
+
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "a.png").write_bytes(b"png")
+            md = ('```chart\n{"chart": "bar", "categories": ["x"], "series": [{"name": "s", "values": [1]}]}\n```\n\n'
+                  "![标准组合标志](a.png)\n")
+            body, charts = report.body_html(md, Path(td))
+        self.assertTrue(charts)
+        self.assertIn('"figure": "图 1"', body)
+        self.assertIn('<figcaption><span class="fig-no">图 2</span>标准组合标志</figcaption>', body)
+        self.assertIn('alt="标准组合标志"', body)
+
+    def test_image_without_caption_stops(self):
+        import report
+
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "a.png").write_bytes(b"png")
+            with self.assertRaises(SystemExit):
+                report.body_html("![](a.png)\n", Path(td))
+
+    def test_image_inside_a_sentence_is_not_a_figure(self):
+        import report
+
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "a.png").write_bytes(b"png")
+            body, _ = report.body_html("图标 ![标志](a.png) 在这里。\n", Path(td))
+        self.assertNotIn("mq-figure", body)
+
+    def test_contents_lists_the_numbered_sections(self):
+        import report
+
+        body, nav = report.contents("<h1>方法</h1><p>x</p><h1>结果 <em>A</em></h1>")
+        self.assertIn('<h1 id="s2">结果 <em>A</em></h1>', body)
+        self.assertIn('<a href="#s1"><b>01</b>方法</a>', nav)
+        self.assertIn('<a href="#s2"><b>02</b>结果 A</a>', nav)
+
+    def test_toc_takes_true_or_false(self):
+        import report
+
+        with self.assertRaises(SystemExit):
+            report.web_page({"title": "t", "toc": "yes"}, "<h1>a</h1>", "none", False)
+
+
+class Motif(unittest.TestCase):
+    def test_same_title_same_cover(self):
+        import motif
+
+        self.assertEqual(motif.svg("品牌[[规范]]", 210, 101), motif.svg("品牌规范", 210, 101))
+        self.assertEqual(motif.shapes("一行\n两行", 4.8, 7.5, True), motif.shapes("一行 两行", 4.8, 7.5, True))
+        self.assertNotEqual(motif.svg("品牌规范", 210, 101), motif.svg("文档系统", 210, 101))
+
+    def test_shapes_stay_inside_and_use_the_accent_once(self):
+        import motif
+
+        accent = brandlib.load_tokens()["color"]["brand"]["accent"]
+        for n in range(40):
+            for w, h, dark in ((210, 101, False), (880, 200, False), (4.8, 7.5, True)):
+                sh = motif.shapes(f"标题 {n}", w, h, dark)
+                pts = [p for s in sh if s[0] == "poly" for p in s[1]]
+                pts += [(s[1], s[2]) for s in sh if s[0] == "rect"] + [(s[1] + s[3], s[2] + s[4]) for s in sh if s[0] == "rect"]
+                for x, y in pts:
+                    self.assertTrue(-1e-6 <= x <= w + 1e-6 and -1e-6 <= y <= h + 1e-6, (n, w, h, x, y))
+                self.assertLessEqual(sum(1 for s in sh if s[0] == "poly" and s[2] == accent), 2)  # body + tail
+
+
 class Themes(unittest.TestCase):
     def test_unknown_theme_key_stops(self):
         with self.assertRaises(SystemExit):
