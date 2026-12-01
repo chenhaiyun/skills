@@ -53,11 +53,11 @@ A card's cover shows what the preview page will show. A text excerpt laid out li
   - Make it `inert` with `pointer-events: none`, so a click lands on the card link, and nothing inside can take focus.
   - The cover's sandbox is tighter than the preview's. html gets `allow-scripts` only, so it can't open popups, submit forms or show dialogs from the list. md gets an empty sandbox: rendered md reads fine without script, so a `<script>` inside it never runs on the list.
   - Files over a size cap (2 MB here, `RENDER_MAX`) get an extension cover instead: the extension in big letters (`PDF`) plus the file name.
-- pdf and office: the extension cover. When the user wants their real first page, make a PNG of page 1 ahead of time in a separate process (`pdftoppm -png -r 50 -f 1 -l 1`; office files from their PDF preview) and show it like an image. Rendering the PDF with pdf.js inside the site's own page parses untrusted input with the site's origin. pdf.js has shipped exactly that hole: CVE-2024-4367 ran a malicious PDF's script in the hosting page (pdfjs-dist 4.1.392 and earlier).
+- pdf and office: the extension cover. When the user wants their real first page, make a PNG of page 1 in a separate process (`pdftoppm -png -r 50 -f 1 -l 1`; office files from their PDF preview) where the files are produced, next to the file, and show it like an image. Here that is the watcher on the dev machine, which already makes the office previews with LibreOffice. Don't run it inside the site on request: the site then needs poppler wherever it runs, and a Lambda function has none. Rendering the PDF with pdf.js inside the site's own page parses untrusted input with the site's origin. pdf.js has shipped exactly that hole: CVE-2024-4367 ran a malicious PDF's script in the hosting page (pdfjs-dist 4.1.392 and earlier).
 - Load frames only near the screen. An `IntersectionObserver` with `rootMargin: '1500px 0px'` creates a new iframe when the card comes near and removes it (`replaceChildren()`) when it leaves. With 200+ cards, a long scroll then keeps 10 to 15 pages alive. Creating a new iframe each time also keeps re-pointed frames out of the list page's back history.
 - When the list resets (a new search), disconnect both observers before clearing the grid.
 
-The cover, readable (the source is the list script in `listPage`, `web/pages.mjs`). The card holds `<div class="cover"><div class="shot"></div></div>`; `fr` is what `coverFrame` returns, `{ src, sandbox, width }`, plus a `title`:
+The cover, readable (the source is the list script in `listPage`, `web/pages.mjs`). The card is `<a class="card" href="/view/…"><div class="cover"><div class="shot"></div></div>…</a>`, so a click on the inert cover lands on the link; `fr` is what `coverFrame` returns, `{ src, sandbox, width }`, plus a `title`:
 
 ```css
 .cover{position:relative;aspect-ratio:4/3;overflow:hidden}
@@ -67,7 +67,6 @@ The cover, readable (the source is the list script in `listPage`, `web/pages.mjs
 ```
 
 ```js
-// --s = cover width / layout width, kept up to date as the grid resizes
 const fit = new ResizeObserver((entries) => {
   for (const e of entries) e.target.style.setProperty('--s', String(e.contentRect.width / Number(e.target.dataset.w)));
 });
