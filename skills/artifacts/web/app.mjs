@@ -65,7 +65,8 @@ async function readBody(req, max = 16 * 1024) {
 }
 
 // YAML front matter at the top of an md is metadata, not text: GitHub doesn't render it either.
-const FRONT_MATTER = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
+// Its first line must look like `key:`, so an md that opens with a --- rule keeps its first section.
+const FRONT_MATTER = /^\uFEFF?---\r?\n(?=[\w"'-][^\r\n]*:)[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
 
 async function streamToString(body) {
   const chunks = [];

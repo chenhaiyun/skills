@@ -182,6 +182,7 @@ describe('app', () => {
     ['files/devbox/tmp/site/chart.svg', { versions: [{ versionId: 's1', lastModified: '2026-11-01T00:00:00.000Z', body: '<svg><script>alert(1)</script></svg>' }] }],
     ['files/devbox/tmp/site/chart.png', { versions: [{ versionId: 'p1', lastModified: '2026-11-01T00:00:00.000Z', body: 'PNG' }] }],
     ['files/devbox/tmp/fm.md', { versions: [{ versionId: 'f1', lastModified: '2026-11-01T00:00:00.000Z', body: '---\ntitle: 标题\ntags: [a]\n---\n# 正文\n\n---\n\n后面' }] }],
+    ['files/devbox/tmp/rule.md', { versions: [{ versionId: 'r1', lastModified: '2026-11-01T00:00:00.000Z', body: '---\n\n# 报告\n\n引言\n\n---\n\n## 二' }] }],
     ['files/devbox/tmp/evil.md', { versions: [{ versionId: 'e1', lastModified: '2026-11-01T00:00:00.000Z', body: '# Evil\n<script>fetch("/api/search")</script>' }] }],
     ['files/devbox/tmp/huge.md', { versions: [{ versionId: 'g1', lastModified: '2026-11-01T00:00:00.000Z', body: '#', size: 3 * 1024 * 1024 }] }],
     ['files/devbox/tmp/big.pdf', { versions: [{ versionId: 'b1', lastModified: '2026-11-01T00:00:00.000Z', body: 'x', size: 11 * 1024 * 1024 }] }],
@@ -373,6 +374,8 @@ describe('app', () => {
     assert.match(await rendered.text(), /<h1>旧标题<\/h1>/);
     const fm = await (await get('/files/files/devbox/tmp/fm.md?render=md')).text();
     assert.ok(fm.includes('<h1>正文</h1>') && !fm.includes('title:') && fm.includes('后面'), 'front matter is dropped, a later --- is not');
+    const rule = await (await get('/files/files/devbox/tmp/rule.md?render=md')).text();
+    assert.ok(rule.includes('<h1>报告</h1>') && rule.includes('引言'), 'an md opening with a --- rule keeps its first section');
 
     assert.equal((await get('/view/files/devbox/tmp/a.md?v=nope')).status, 404);
     assert.equal((await get('/view/files/devbox/nothere.md')).status, 404);
