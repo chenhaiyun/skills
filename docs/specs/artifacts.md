@@ -185,7 +185,7 @@ pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc �
   - 卡片离屏幕 1500 px 以内才放进 iframe，离开就移除，一直往下滚也只留少量页面在内存里。
 - `GET /static/…`：字体和 logo，不用登录，带 `Access-Control-Allow-Origin: *`，沙箱里的 md 页面也能用这些字体。
 - 外观用 MingfeiQ brand 的颜色和字体（`skills/brand/tokens/tokens.json`）：Space Grotesk、Inter 和 JetBrains Mono 只取拉丁字符子集，转成 woff2 放在 `web/static/fonts/`；中文用系统字体。
-- `GET /view/<key>`：标题、描述、下载按钮和标签；下面左边是预览区，右边一栏依次是需求原话、补充说明、详情、历史版本。
+- `GET /view/<key>`：标题、描述、下载和全屏预览按钮、标签；下面左边是预览区，右边一栏依次是需求原话、补充说明、详情、历史版本。
   - md：iframe 打开 `/files/<key>?render=md`，在沙箱里渲染。开头的 YAML front matter 不显示。
   - html、pdf：iframe 打开 `/files/<key>`。
   - office 文件：iframe 打开 PDF 预览；没有预览就只给下载链接。

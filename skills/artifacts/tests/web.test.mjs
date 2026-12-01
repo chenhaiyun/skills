@@ -160,6 +160,20 @@ describe('pages', () => {
     assert.ok(!bigMd.includes('<iframe') && bigMd.includes('文件太大'));
   });
 
+  test('viewPage offers full screen only when the stage shows the file', () => {
+    const full = (entry, opts = {}) => viewPage({ entry: { ...base, ...entry }, ...opts });
+    for (const type of ['html', 'md', 'pdf', 'image', 'video']) {
+      const page = full({ type });
+      assert.ok(page.includes('data-full hidden>') && page.includes('requestFullscreen'), type);
+      const script = page.match(/<script>(\{const b=[^<]*)<\/script>/)[1];
+      assert.doesNotThrow(() => new Function(script));
+    }
+    for (const page of [full({ type: 'office', preview: null }), full({ type: 'md' }, { markdownTooLarge: true }), full({ type: 'other' })]) {
+      assert.ok(!page.includes('data-full') && !page.includes('requestFullscreen'));
+    }
+    assert.ok(full({ type: 'office', preview: 'previews/m/a.pptx.pdf' }).includes('data-full'));
+  });
+
   test('viewPage numbers versions oldest = 1 and never shows version ids as text', () => {
     const versions = [
       { versionId: 'v3id', lastModified: '2026-11-03T00:00:00.000Z', size: 3 },

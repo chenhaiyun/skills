@@ -127,6 +127,11 @@ button,input,select{font:inherit;color:inherit}
 .stage.media img{display:block;max-width:100%;max-height:82vh}
 .stage.media video{display:block;width:100%;max-height:82vh;background:#000}
 .stage .empty{padding:80px 24px}
+.stage:fullscreen{border:0;border-radius:0}
+.stage:fullscreen iframe{height:100%}
+.stage.media:fullscreen{background:#000}
+.stage.media:fullscreen img{max-height:100%}
+.stage.media:fullscreen video{height:100%;max-height:none}
 aside{position:sticky;top:24px}
 aside section{padding:24px 0;border-top:1px solid var(--line)}
 aside section:first-child{border-top:0;padding-top:0}
@@ -207,6 +212,7 @@ hr{border:0;border-top:1px solid #DEE3E1}
 const scriptJson = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 
 const ICON_SEARCH = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg>';
+const ICON_FULL = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4"/></svg>';
 const ICON_DOWN = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 2v9m-4-4 4 4 4-4M3 14h10"/></svg>';
 
 const HEADER = `<header class="wrap top"><a class="brand" href="/"><img src="/static/logo.svg" alt="MingfeiQ"><span class="sep"></span><span>产物归档</span></a>
@@ -395,10 +401,11 @@ showType(null);load(true);
 }
 
 // PDFs get no sandbox attribute: Chrome refuses to show a PDF in a sandboxed iframe, and PDF scripts run in the viewer.
+// Returns the preview area and whether it shows the file (only then can it go full screen).
 function stage(entry, versionId, markdownTooLarge) {
   const src = fileUrl(entry.key, versionId);
-  const frame = (url, sandbox) => `<div class="stage"><iframe ${sandbox ? `sandbox="${SANDBOX}" ` : ''}src="${esc(url)}" title="${esc(entry.name)}"></iframe></div>`;
-  const none = (why) => `<div class="stage"><p class="empty">${why}，请<a href="${esc(src)}" download>下载</a>查看。</p></div>`;
+  const frame = (url, sandbox) => [`<div class="stage"><iframe ${sandbox ? `sandbox="${SANDBOX}" ` : ''}src="${esc(url)}" title="${esc(entry.name)}"></iframe></div>`, true];
+  const none = (why) => [`<div class="stage"><p class="empty">${why}，请<a href="${esc(src)}" download>下载</a>查看。</p></div>`, false];
   switch (entry.type) {
     case 'md':
       return markdownTooLarge ? none('文件太大，不在页面里渲染') : frame(markdownUrl(entry.key, versionId), true);
@@ -409,13 +416,16 @@ function stage(entry, versionId, markdownTooLarge) {
     case 'office':
       return entry.preview ? frame(fileUrl(entry.preview), false) : none('没有 PDF 预览');
     case 'image':
-      return `<div class="stage media"><img src="${esc(src)}" alt="${esc(entry.name)}"></div>`;
+      return [`<div class="stage media"><img src="${esc(src)}" alt="${esc(entry.name)}"></div>`, true];
     case 'video':
-      return `<div class="stage media"><video controls preload="metadata" src="${esc(src)}"></video></div>`;
+      return [`<div class="stage media"><video controls preload="metadata" src="${esc(src)}"></video></div>`, true];
     default:
       return none('不支持预览');
   }
 }
+
+// The button stays hidden where the browser can't put an element full screen (iPhone Safari); Esc leaves full screen.
+const FULL_SCREEN = `<script>{const b=document.querySelector('[data-full]');if(b&&document.fullscreenEnabled){b.hidden=false;b.onclick=()=>document.querySelector('.stage').requestFullscreen()}}</script>`;
 
 /**
  * versions: [{versionId, lastModified, size}] newest first. versionId: the version being viewed, or null for the latest.
@@ -454,15 +464,16 @@ export function viewPage({ entry, versions = [], versionId = null, markdownTooLa
   const prompt = entry.prompt
     ? `<section><h2>需求原话</h2><blockquote>${esc(entry.prompt)}</blockquote>${entry.agent ? `<p class="src">${esc(agentLabel(entry.agent))} 会话</p>` : ''}</section>`
     : '';
+  const [shown, full] = stage(entry, versionId, markdownTooLarge);
   const body = `<main class="wrap view">
 <a class="back" href="/">← 全部产物</a>
 <div class="meta">${meta}</div>
 <h1>${esc(title)}</h1>
 ${entry.description ? `<p class="lead">${esc(entry.description)}</p>` : ''}
-<div class="actions"><a class="pill solid" href="${esc(fileUrl(entry.key, versionId))}" download="${esc(entry.name)}">${ICON_DOWN}下载 ${esc(entry.name)}</a>${tags ? `<div class="tags">${tags}</div>` : ''}</div>
+<div class="actions"><a class="pill solid" href="${esc(fileUrl(entry.key, versionId))}" download="${esc(entry.name)}">${ICON_DOWN}下载 ${esc(entry.name)}</a>${full ? `<button class="pill" type="button" data-full hidden>${ICON_FULL}全屏预览</button>` : ''}${tags ? `<div class="tags">${tags}</div>` : ''}</div>
 ${errors ? `<div class="errbox">${errors}</div>` : ''}
 <div class="split">
-${stage(entry, versionId, markdownTooLarge)}
+${shown}
 <aside>
 ${prompt}
 ${entry.note ? `<section><h2>补充说明</h2><p class="note">${esc(entry.note)}</p></section>` : ''}
@@ -470,6 +481,6 @@ ${entry.note ? `<section><h2>补充说明</h2><p class="note">${esc(entry.note)}
 ${versions.length > 1 ? `<section><h2>历史版本</h2><ol class="versions">${versionList}</ol></section>` : ''}
 </aside>
 </div>
-</main>${LOCAL_TIME}`;
+</main>${LOCAL_TIME}${full ? FULL_SCREEN : ''}`;
   return layout(`${title} · 产物归档`, body);
 }
