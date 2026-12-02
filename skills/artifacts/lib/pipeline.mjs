@@ -88,6 +88,7 @@ export class Pipeline {
 
   /** Delete versions past the retention (purge.expire); files a kept page shows stay. */
   async expire(opts) {
+    await this.refresh(); // what pages show is read through this cache: pages archived by the CLI too
     const r = await expire(this.ctx, { shows: (p) => this.pages.refsOf(p), ...opts });
     if (r.doc) this.#cache(r);
     return r;

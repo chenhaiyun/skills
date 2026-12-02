@@ -88,7 +88,11 @@ export async function expire({ s3, bucket, machine }, { now = Date.now(), keepDa
   while (pages.length) {
     for (const p of await shows(pages.pop().path)) {
       const e = current.items[p];
-      if (e && gone.delete(cur(e))) pages.push(e); // kept now, and what it shows in turn
+      if (!e || !gone.delete(cur(e))) continue;
+      pages.push(e); // kept now, and what it shows in turn
+      // an office file a page embeds keeps its PDF preview too
+      const pdf = all.filter((v) => v.Key === e.preview && !v.marker).sort((a, b) => b.LastModified - a.LastModified)[0];
+      if (pdf) gone.delete(id(pdf.Key, pdf.VersionId));
     }
   }
   old = old.filter((v) => gone.has(id(v.Key, v.VersionId)));
