@@ -6,7 +6,7 @@
 // on macOS one recursive FSEvents watch covers a root.
 import fs from "node:fs";
 import path from "node:path";
-import { classify, isIgnoredDirName, walk } from "./rules.mjs";
+import { classify, inRoots, isIgnoredDirName, walk } from "./rules.mjs";
 import { NOT_TOLD } from "./told.mjs";
 
 // A file nobody has told the user about yet is checked again this often, until a day after it was written.
@@ -192,7 +192,7 @@ export async function runWatcher({ pipeline, roots, sinceMs, log, retryEveryMs =
     }
     waiting.delete(p);
     // A new page may show files that were skipped before it was archived: as not told, or as copies.
-    if (s === "uploaded") for (const r of await pipeline.pages.refsOf(p)) queue.push(r);
+    if (s === "uploaded") for (const r of await pipeline.pages.refsOf(p)) if (inRoots(r, roots)) queue.push(r);
     if (s !== "uploaded" && !["skip: unchanged", "skip: older", "skip: gone"].some((q) => s.startsWith(q))) log(`${s}: ${p}`);
   }), log);
   const retry = setInterval(async () => {

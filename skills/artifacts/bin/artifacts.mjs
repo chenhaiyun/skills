@@ -397,7 +397,7 @@ async function cmdBackfill(args) {
   // The same checks, in the same order, as pipeline.process. Returns why f is skipped, or adds it to todo.
   const check = async (f) => {
     const prev = known[f.path];
-    // walk() follows symlinks; process() archives only our own regular files, so only those count here
+    // process() archives only our own regular files, so only those count here (/tmp is shared)
     const st = await fs.promises.lstat(f.path).catch(() => null);
     if (!st?.isFile() || (process.getuid && st.uid !== process.getuid())) return QUIET;
     const inPage = !prev && (await pipeline.pages.has(f.path));
