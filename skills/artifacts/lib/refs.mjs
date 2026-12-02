@@ -10,12 +10,12 @@ const PAGE_TYPES = new Set(["html", "md"]);
 // unclosed `src="` or `![` costs at most READ_MAX x 1000 steps, not READ_MAX squared.
 export const READ_MAX = 5 * 1024 * 1024;
 const Q = (cls) => `${cls}{0,1000}`;
-const VALUE = `\\s*=\\s*(?:"(${Q('[^"]')})"|'(${Q("[^']")})'|(${Q("[^\\s\"'>]")}))`;
+const VALUE = `\\s{0,100}=\\s{0,100}(?:"(${Q('[^"]')})"|'(${Q("[^']")})'|(${Q("[^\\s\"'>]")}))`;
 const ATTR = new RegExp(`\\b(?:src|poster|data)${VALUE}`, "gi");
 const SVG_IMAGE = new RegExp(`<image\\b${Q("[^<>]")}?\\bhref${VALUE}`, "gi"); // <image href> and xlink:href
-const SRCSET = new RegExp(`\\bsrcset\\s*=\\s*(?:"(${Q('[^"]')})"|'(${Q("[^']")})')`, "gi");
-const CSS_URL = new RegExp(`url\\(\\s*(?:"(${Q('[^"]')})"|'(${Q("[^']")})'|(${Q("[^()\\s\"']")}))\\s*\\)`, "gi");
-const MD_IMAGE = new RegExp(`!\\[${Q("[^[\\]\\n]")}\\]\\(\\s*(?:<(${Q("[^>\\n]")})>|(${Q("[^)\\s]")}))`, "g"); // ![alt](ref)
+const SRCSET = new RegExp(`\\bsrcset\\s{0,100}=\\s{0,100}(?:"(${Q('[^"]')})"|'(${Q("[^']")})')`, "gi");
+const CSS_URL = new RegExp(`url\\(\\s{0,100}(?:"(${Q('[^"]')})"|'(${Q("[^']")})'|(${Q("[^()\\s\"']")}))\\s{0,100}\\)`, "gi");
+const MD_IMAGE = new RegExp(`!\\[${Q("[^[\\]\\n]")}\\]\\(\\s{0,100}(?:<(${Q("[^>\\n]")})>|(${Q("[^)\\s]")}))`, "g"); // ![alt](ref)
 const MD_REF_IMAGE = new RegExp(`!\\[(${Q("[^[\\]\\n]")})\\]\\[(${Q("[^\\]\\n]")})\\]`, "g"); // ![alt][id]
 const MD_DEF = new RegExp(`^ {0,3}\\[(${Q("[^\\]\\n]")})\\]:[ \\t]*<?(${Q("[^\\s>]")})`, "gm"); // [id]: ref
 

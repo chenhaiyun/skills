@@ -393,13 +393,17 @@ async function cmdBackfill(args) {
   const skip = (k) => { skipped[k] = (skipped[k] ?? 0) + 1; };
   await told.refresh({ force: true });
   const NOT_TOLD = "agent 没跟用户提过的";
+  const QUIET = "quiet"; // skipped without being counted, as before: tracked by git, not our own file
   // The same checks, in the same order, as pipeline.process. Returns why f is skipped, or adds it to todo.
   const check = async (f) => {
     const prev = known[f.path];
+    // walk() follows symlinks; process() archives only our own regular files, so only those count here
+    const st = await fs.promises.lstat(f.path).catch(() => null);
+    if (!st?.isFile() || (process.getuid && st.uid !== process.getuid())) return QUIET;
     const inPage = !prev && (await pipeline.pages.has(f.path));
     if (!prev && !inPage && !told.has(f.path)) return NOT_TOLD;
     const git = await gitInfo(f.path);
-    if (git.tracked) return "tracked";
+    if (git.tracked) return QUIET;
     const why = await notMadeHere(f.path, classify(f.path).type, { inRepo: Boolean(git.repo), roots: cfg.roots });
     if (why) return why.startsWith("saved") ? "抓下来的网页" : "项目副本里的文件";
     const sha = await sha256(f.path);
@@ -426,14 +430,14 @@ async function cmdBackfill(args) {
     for (const f of left) {
       const why = await check(f);
       if (why === NOT_TOLD) again.push(f);
-      else if (why && why !== "tracked") skip(why);
+      else if (why && why !== QUIET) skip(why);
     }
     left = again;
   }
   for (const f of left) skip(NOT_TOLD);
   for (const f of files.filter((f) => !isPage(f))) {
     const why = await check(f);
-    if (why && why !== "tracked") skip(why);
+    if (why && why !== QUIET) skip(why);
   }
   const byType = {};
   let bytes = 0;

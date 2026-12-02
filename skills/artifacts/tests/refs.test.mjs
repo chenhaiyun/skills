@@ -31,9 +31,9 @@ test("refsIn: svg <image href>, md reference-style images", () => {
   assert.deepEqual(refsIn(md, "md").sort(), ["img/fig1.png", "shots/s.png"]);
 });
 
-test("refsIn: unclosed quotes and brackets stay fast", () => {
+test("refsIn: unclosed quotes, brackets and long runs of spaces stay fast", () => {
   const t = Date.now();
-  for (const s of ["![".repeat(1e6), 'src="'.repeat(1e6), 'url("'.repeat(1e6), "url(".repeat(1e6), "<image ".repeat(5e5)]) refsIn(s, "md");
+  for (const s of ["![".repeat(1e6), 'src="'.repeat(1e6), 'url("'.repeat(1e6), "url(".repeat(1e6), "<image ".repeat(5e5), `url(${" ".repeat(1e6)}`, `src${" ".repeat(1e6)}`, "src ".repeat(1e6)]) refsIn(s, "md");
   assert.ok(Date.now() - t < 3000, `took ${Date.now() - t} ms`);
 });
 
