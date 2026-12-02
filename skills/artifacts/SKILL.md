@@ -1,6 +1,6 @@
 ---
 name: artifacts
-description: Archive of every agent artifact (md, html, pdf, pptx, docx, xlsx, images, videos) the user's dev machines produce, auto-uploaded to S3 with a generated description and searchable and previewable on a password-protected web page. Use it to find an artifact from an earlier session ("找一下上周那个架构图", "之前做的那个 PPT 在哪"), to give the user a preview link for a file you just made, to add a note to an archived file, or to set the archive up on an AWS account or a new machine. Also use it to build or fix a page elsewhere that lists and previews files of mixed types ("给这些报告和视频做个预览页", a gallery, a file browser) with the method this site was built with (page covers, sandboxing, full screen, login and Lambda hosting).
+description: Archive of every agent artifact (md, html, pdf, pptx, docx, xlsx, images, videos) the user's dev machines produce, auto-uploaded to S3 with a generated description and searchable and previewable on a password-protected web page. Use it to find an artifact from an earlier session ("找一下上周那个架构图", "之前做的那个 PPT 在哪"), to give the user a preview link for a file you just made, to add a note to an archived file, or to set the archive up on an AWS account or a new machine. Also use it to build or fix a page elsewhere that lists and previews files of mixed types ("给这些报告和视频做个预览页", a gallery, a file browser); it carries the method this site was built with (page covers, sandboxing, full screen, login and Lambda hosting).
 ---
 
 # artifacts

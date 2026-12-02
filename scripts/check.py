@@ -20,7 +20,7 @@ def frontmatter(skill_md: Path) -> dict[str, str]:
     if not m:
         errors.append(f"{skill_md}: no YAML frontmatter")
         return {}
-    return dict(re.findall(r"^(\w[\w-]*):\s*(.+)$", m.group(1), re.M))
+    return dict(re.findall(r"^(\w[\w-]*):[ \t]*(.+)$", m.group(1), re.M))
 
 
 skills = sorted(p.parent for p in (ROOT / "skills").glob("*/SKILL.md"))
@@ -30,9 +30,9 @@ for s in skills:
     if fm.get("name") != s.name:
         errors.append(f"{rel}: frontmatter name {fm.get('name')!r} must equal the folder name")
     for key, value in fm.items():
-        # an unquoted YAML value can't hold ": " or " #"; strict parsers (npx skills, Codex) then skip the skill
-        if value[0] not in "'\"" and (": " in value or " #" in value):
-            errors.append(f"{rel}: frontmatter {key} has ': ' or ' #' unquoted; reword it or quote the value")
+        # strict YAML parsers (npx skills, Codex) skip a skill whose unquoted value has these; Claude Code doesn't
+        if value[0] not in "'\"" and (": " in value or " #" in value or value.endswith(":") or value[0] in "[]{}&*!|>%@`?-,#"):
+            errors.append(f"{rel}: frontmatter {key} isn't valid as an unquoted YAML value; reword it or quote it")
     desc = fm.get("description", "")
     if not desc or len(desc) > 1024:
         errors.append(f"{rel}: description must be 1 to 1024 characters (has {len(desc)})")
