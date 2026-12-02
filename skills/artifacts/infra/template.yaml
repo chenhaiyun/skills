@@ -82,7 +82,7 @@ Resources:
   WriterPolicy:
     Type: AWS::IAM::ManagedPolicy
     Properties:
-      Description: Lets a dev machine archive artifacts (S3 read and write, Bedrock descriptions)
+      Description: Lets a dev machine archive artifacts (S3 read, write and version deletes, Bedrock descriptions)
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -103,6 +103,12 @@ Resources:
               - !Sub ${Bucket.Arn}/files/*
               - !Sub ${Bucket.Arn}/previews/*
               - !Sub ${Bucket.Arn}/index/*
+          # `artifacts forget` and the expiry delete versions of archives and previews, never index/ or code/.
+          - Effect: Allow
+            Action: s3:DeleteObjectVersion
+            Resource:
+              - !Sub ${Bucket.Arn}/files/*
+              - !Sub ${Bucket.Arn}/previews/*
           - Effect: Allow
             Action:
               - bedrock:InvokeModel
