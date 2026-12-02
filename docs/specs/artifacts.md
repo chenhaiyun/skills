@@ -125,7 +125,7 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
    - 不是从网站存下来的网页：网页里写了自己的网址（`<link rel="canonical">` 或 `og:url`），又从网站根目录加载样式、脚本或图片（`/_next/static/…`）。这些资源没有一起下载，归档后也显示不出原样。
    - 不在 git 仓库外的项目副本里：从文件所在目录往上找，直到监控根目录（不含根目录本身），哪一层有 `package.json`、`pyproject.toml`、`setup.py`、`go.mod`、`Cargo.toml`、`pom.xml` 或 `SKILL.md`，就算解压或拷贝来的源码。`SKILL.md` 认的是拷贝出来的 skill 文件夹，比如为了评审把 brand skill 整个拷到 `/tmp`。
    - `artifacts upload` 不受第 2 条和这一条限制。
-5. 新文件要 agent 跟用户提过，见下面的“哪些算提过”。还没提过的文件先记着，每分钟重新查一次，文件 mtime 过了 24 小时还没提过就放弃。这样先写图片、后写引用它的报告，图片也能在一分钟内跟上。已经归档过的文件不用再提，改了内容照常收新版本。`artifacts upload` 不受这一条限制。
+5. 新文件要 agent 跟用户提过，见下面的“哪些算提过”。还没提过的文件先记着，每分钟重新查一次，文件 mtime 过了 24 小时还没提过就放弃。已经归档过的文件不用再提，改了内容照常收新版本。`artifacts upload` 不受这一条限制。
 6. 文件写完 5 秒内不再变化，才算写完了。
 7. `sha256` 和索引里记录的不一样，才算有新内容。内容没变就不上传。新文件的内容和本机索引里另一个路径完全一样，也不上传，比如同一个报告在三个目录各拷了一份。已归档的 html、md 要显示的文件除外：网页按自己的路径找图，图必须放在那个路径上。`artifacts upload` 不受后一半限制。
 8. 文件的 mtime 不早于 watcher 安装时间，或者是 `backfill` 指定的起始时间。watcher 重启后，会补上停机期间新产生、提过的文件。
@@ -136,7 +136,7 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 
 - agent 回复用户的文字里出现了它的路径，或它所在目录的路径（只算正好那一层，上一层不算；`/`、`~`、`/tmp` 这三个目录不算）。Claude Code 取 assistant 消息里的 text，Codex 取 assistant 的 `output_text`。T3 Code 的 `send_to_user` 和 `html_preview` 工具的参数也算回复。
 - agent 用写文件的工具直接写了它：Claude Code 的 Write、Edit、MultiEdit、NotebookEdit，Codex 的补丁（`*** Add File:`、`*** Update File:`、`*** Move to:`），不管是 apply_patch 工具还是 shell 命令打的。
-- 已归档的 html 或 md 用相对路径加载它：html 的 `src`、`srcset`、`poster`、`data` 属性和 CSS 的 `url()`，md 的 `![](…)` 和里面的 html。比如报告 `report/index.html` 写了 `<img src="img/a.png">`，`report/img/a.png` 就算提过。只是链接过去的（`<a href>`、`[文字](b.md)`）不算，不然一个 README 会把它链到的整个仓库文档都带进来。`backfill` 先看网页，同一批要补传的网页加载的文件也算。以 `.` 开头的目录里的文件仍按第 2 条跳过，所以报告引用了 `.ref/` 里下载的图，那张图在归档里显示不出来。
+- 已归档的 html 或 md 用相对路径加载它：html 的 `src`、`srcset`、`poster`、`data` 属性，SVG 的 `<image href>`，CSS 的 `url()`，md 的 `![](…)`、`![…][id]` 和里面的 html。比如报告 `report/index.html` 写了 `<img src="img/a.png">`，`report/img/a.png` 就算提过。只是链接过去的（`<a href>`、`[文字](b.md)`）不算，不然一个 README 会把它链到的整个仓库文档都带进来。网页归档后，watcher 马上把它加载的文件再查一遍，所以先写图片、后写网页也不会漏，包括之前因为没提过或内容重复被跳过的图。`backfill` 先看网页，同一批要补传的网页加载的文件也算。超过 5 MB 的网页不看它加载了什么。第 2、3、4 条照常生效：报告引用了 `.ref/` 里下载的图、`build/` 下的图，或者 git 跟踪的图，这些图在归档里都显示不出来。
 
 路径可以是绝对路径、`~/` 路径，或按会话 cwd 解析的相对路径。`file://` 链接按 URL 解码；去掉结尾的 `:行号`、`#锚点` 和 `.:!?`；路径前后紧贴的中文也去掉，比如“写到/tmp/a/report.html里”。
 
