@@ -28,7 +28,11 @@ Give the user its preview link next to the local path:
 artifacts upload <file>   # archives it now (idempotent) and prints the preview link
 ```
 
-`artifacts url <file>` prints the link of a file that is already archived. When you know something the description can't see (what the file is for, which version is final), record it: `artifacts note <file> "终版，发给客户的那份"`.
+`artifacts url <file>` prints the link of a file that is already archived.
+
+## Removing a file from the archive
+
+Every version is deleted 60 days after it was archived; a file still being changed keeps its newer versions. When the user asks to remove something sooner, run `artifacts forget <file>...` (ask first: it deletes every version). It also records the path so the file is never archived again, even when someone names it later; `artifacts upload <file>` takes it back. Deleting the S3 objects by hand doesn't do that, and the next time the path is named the file comes back. When you know something the description can't see (what the file is for, which version is final), record it: `artifacts note <file> "终版，发给客户的那份"`.
 
 ## Setting up
 
