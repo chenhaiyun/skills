@@ -9,8 +9,9 @@ import { findContext } from "./context.mjs";
 import { describe, excerpt } from "./describe.mjs";
 import { gitInfo } from "./git.mjs";
 import { officeToPdf } from "./media.mjs";
-import { CONTENT_TYPES, MAX_SIZE, classify, fileKey, notMadeHere, previewKey } from "./rules.mjs";
+import { CONTENT_TYPES, MAX_SIZE, classify, fileKey, inRoots, notMadeHere, previewKey } from "./rules.mjs";
 import { readIndex, updateIndex } from "./index-store.mjs";
+import { PageRefs } from "./refs.mjs";
 import { NOT_TOLD } from "./told.mjs";
 
 /** The model's tags minus ones that only repeat a metadata field (project, extension, type). */
@@ -42,6 +43,13 @@ export class Pipeline {
   constructor(ctx) {
     this.ctx = ctx;
     this.index = null;
+    this.pages = new PageRefs(() => this.entries(), ctx.log);
+  }
+
+  /** Whether a new file may be archived: it was told to the user, or an archived page refers to it. */
+  async isTold(absPath) {
+    await this.ctx.told.refresh();
+    return this.ctx.told.has(absPath) || this.pages.has(absPath);
   }
 
   async entries() {
@@ -57,6 +65,8 @@ export class Pipeline {
     const { s3, bucket, machine, log } = this.ctx;
     const kind = classify(absPath);
     if (!kind) return "skip: not an artifact type";
+    // The directory rules, here too: files a page refers to come straight from the page, not from walk().
+    if (!force && !inRoots(absPath, this.ctx.roots)) return "skip: outside the roots or in an ignored folder";
     let st;
     try {
       st = await fs.lstat(absPath); // a symlink isn't followed: /tmp is shared with other users
@@ -75,10 +85,9 @@ export class Pipeline {
     // A file already archived keeps getting its new versions; only a new one has to be told first.
     // Checked before git and the content rules: it is in memory, and most files on disk fail it.
     const isNew = !prev && !force;
-    if (isNew) {
-      await this.ctx.told.refresh();
-      if (!this.ctx.told.has(absPath)) return NOT_TOLD;
-    }
+    // A file a page shows has to sit at its own path, even when it repeats another file.
+    const inPage = isNew && (await this.pages.has(absPath));
+    if (isNew && !inPage && !(await this.isTold(absPath))) return NOT_TOLD;
 
     const git = await gitInfo(absPath);
     if (git.tracked) return "skip: tracked by git";
@@ -92,7 +101,7 @@ export class Pipeline {
       await this.save(absPath, (e) => { e.mtime = mtime; });
       return "skip: same content";
     }
-    if (isNew) {
+    if (isNew && !inPage) {
       const twin = Object.values(await this.entries()).find((e) => e.sha256 === sha && e.path !== absPath);
       if (twin) return `skip: same content as ${twin.path}`;
     }

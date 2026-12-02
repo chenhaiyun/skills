@@ -354,7 +354,7 @@ async function cmdWatch() {
   const sinceMs = Date.parse(cfg.since);
   told.maxAgeMs = Math.max(told.maxAgeMs, Math.min(Date.now() - lastUpload, Date.now() - sinceMs) + 3600e3);
   log(`artifacts watcher on ${cfg.machine}, archiving files modified since ${cfg.since}`);
-  await runWatcher({ pipeline, told, roots: cfg.roots, sinceMs, log });
+  await runWatcher({ pipeline, roots: cfg.roots, sinceMs, log });
 }
 
 async function cmdStatus() {
@@ -392,30 +392,52 @@ async function cmdBackfill(args) {
   const skipped = {};
   const skip = (k) => { skipped[k] = (skipped[k] ?? 0) + 1; };
   await told.refresh({ force: true });
+  const NOT_TOLD = "agent 没跟用户提过的";
+  const QUIET = "quiet"; // skipped without being counted, as before: tracked by git, not our own file
+  // The same checks, in the same order, as pipeline.process. Returns why f is skipped, or adds it to todo.
+  const check = async (f) => {
+    const prev = known[f.path];
+    // process() archives only our own regular files, so only those count here (/tmp is shared)
+    const st = await fs.promises.lstat(f.path).catch(() => null);
+    if (!st?.isFile() || (process.getuid && st.uid !== process.getuid())) return QUIET;
+    const inPage = !prev && (await pipeline.pages.has(f.path));
+    if (!prev && !inPage && !told.has(f.path)) return NOT_TOLD;
+    const git = await gitInfo(f.path);
+    if (git.tracked) return QUIET;
+    const why = await notMadeHere(f.path, classify(f.path).type, { inRepo: Boolean(git.repo), roots: cfg.roots });
+    if (why) return why.startsWith("saved") ? "抓下来的网页" : "项目副本里的文件";
+    const sha = await sha256(f.path);
+    if (!prev && !inPage && shas.has(sha)) return "内容和别的文件重复";
+    shas.add(sha);
+    pipeline.pages.add(f.path, classify(f.path).type);
+    todo.push(f);
+    return null;
+  };
+  const files = [];
   for (const root of cfg.roots) {
     for await (const f of walk(root, sinceMs)) {
       const prev = known[f.path];
-      if (prev && prev.size === f.stats.size && prev.mtime === new Date(f.stats.mtimeMs).toISOString()) continue;
-      // the same checks, in the same order, as pipeline.process
-      if (!prev && !told.has(f.path)) {
-        skip("agent 没跟用户提过的");
-        continue;
-      }
-      const git = await gitInfo(f.path);
-      if (git.tracked) continue;
-      const why = await notMadeHere(f.path, classify(f.path).type, { inRepo: Boolean(git.repo), roots: cfg.roots });
-      if (why) {
-        skip(why.startsWith("saved") ? "抓下来的网页" : "项目副本里的文件");
-        continue;
-      }
-      const sha = await sha256(f.path);
-      if (!prev && shas.has(sha)) {
-        skip("内容和别的文件重复");
-        continue;
-      }
-      shas.add(sha);
-      todo.push(f);
+      if (!(prev && prev.size === f.stats.size && prev.mtime === new Date(f.stats.mtimeMs).toISOString())) files.push(f);
     }
+  }
+  // Pages first, so the files a page about to be archived shows are let in too. A page can show another
+  // page (an iframe), so pages not told get looked at again while that lets more in.
+  const isPage = (f) => ["html", "md"].includes(classify(f.path).type);
+  let left = files.filter(isPage);
+  for (let n = Infinity; left.length && left.length < n; ) {
+    n = left.length;
+    const again = [];
+    for (const f of left) {
+      const why = await check(f);
+      if (why === NOT_TOLD) again.push(f);
+      else if (why && why !== QUIET) skip(why);
+    }
+    left = again;
+  }
+  for (const f of left) skip(NOT_TOLD);
+  for (const f of files.filter((f) => !isPage(f))) {
+    const why = await check(f);
+    if (why && why !== QUIET) skip(why);
   }
   const byType = {};
   let bytes = 0;

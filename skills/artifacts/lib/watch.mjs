@@ -6,7 +6,7 @@
 // on macOS one recursive FSEvents watch covers a root.
 import fs from "node:fs";
 import path from "node:path";
-import { classify, isIgnoredDirName, walk } from "./rules.mjs";
+import { classify, inRoots, isIgnoredDirName, walk } from "./rules.mjs";
 import { NOT_TOLD } from "./told.mjs";
 
 // A file nobody has told the user about yet is checked again this often, until a day after it was written.
@@ -173,15 +173,15 @@ export function watchRoot(root, onFile, { log, settleMs = 5000, sinceMs = 0, rec
 }
 
 /**
- * Follow the roots and archive through pipeline. told: the Told the pipeline checks; a file it
- * skips as not told waits here (path -> mtime) and is queued again once told. Returns a function
+ * Follow the roots and archive through pipeline. A file it skips as not told waits here (path -> mtime)
+ * and is queued again once told, or once an archived page refers to it. Returns a function
  * that stops watching.
  */
-export async function runWatcher({ pipeline, told, roots, sinceMs, log, retryEveryMs = RETRY_EVERY_MS }) {
+export async function runWatcher({ pipeline, roots, sinceMs, log, retryEveryMs = RETRY_EVERY_MS }) {
   const live = roots.filter((r) => fs.existsSync(r.path));
   for (const r of roots) if (!live.includes(r)) log(`root ${r.path} does not exist; not watching it`);
   const waiting = new Map();
-  const queue = new Queue((p) => pipeline.process(p, { sinceMs }).then((s) => {
+  const queue = new Queue((p) => pipeline.process(p, { sinceMs }).then(async (s) => {
     if (s === NOT_TOLD) {
       try {
         waiting.set(p, fs.statSync(p).mtimeMs);
@@ -191,17 +191,18 @@ export async function runWatcher({ pipeline, told, roots, sinceMs, log, retryEve
       return;
     }
     waiting.delete(p);
+    // A new page may show files that were skipped before it was archived: as not told, or as copies.
+    if (s === "uploaded") for (const r of await pipeline.pages.refsOf(p)) if (inRoots(r, roots)) queue.push(r);
     if (s !== "uploaded" && !["skip: unchanged", "skip: older", "skip: gone"].some((q) => s.startsWith(q))) log(`${s}: ${p}`);
   }), log);
   const retry = setInterval(async () => {
     try {
-      await told.refresh();
+      for (const [p, mtime] of waiting) {
+        if (Date.now() - mtime > RETRY_FOR_MS) waiting.delete(p);
+        else if (await pipeline.isTold(p)) queue.push(p);
+      }
     } catch (e) {
-      return log(`reading session logs: ${e.message}`);
-    }
-    for (const [p, mtime] of waiting) {
-      if (Date.now() - mtime > RETRY_FOR_MS) waiting.delete(p);
-      else if (told.has(p)) queue.push(p);
+      log(`checking files not told yet: ${e.message}`);
     }
   }, retryEveryMs);
   retry.unref();

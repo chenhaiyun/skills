@@ -119,3 +119,15 @@ test("notMadeHere: saved web pages and project copies outside git", async () => 
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("inRoots: under a root, within its depth, no ignored folder between", async () => {
+  const { inRoots } = await import("../lib/rules.mjs");
+  const roots = [{ path: "/tmp" }, { path: "/home/u", depth: 0 }];
+  assert.equal(inRoots("/tmp/r/img/a.png", roots), true);
+  assert.equal(inRoots("/tmp/r/.ref/a.png", roots), false);
+  assert.equal(inRoots("/tmp/r/node_modules/p/a.svg", roots), false);
+  assert.equal(inRoots("/home/u/a.md", roots), true);
+  assert.equal(inRoots("/home/u/docs/a.md", roots), false); // deeper than depth 0
+  assert.equal(inRoots("/opt/x.pdf", roots), false);
+  assert.equal(inRoots("/tmp", roots), false);
+});
