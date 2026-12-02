@@ -26,6 +26,8 @@
 | 登录 | Web Function 自己做密码登录和签名 cookie |
 | 多机 | 通用 skill，多台开发机同时用。每个账号部署一次，每台机器装一次 |
 | 补传 | 装好后可以补传最近 30 天的文件，先报数量和大小，确认后再传 |
+| 保留期（2026-12-02） | 每个版本归档满 60 天自动删除，见“删除和过期” |
+| 删除（2026-12-02） | `artifacts forget` 删掉归档，并记下以后不再收。只删归档的话，agent 在回复里再提到这个路径，watcher 重启或 `backfill` 时又会把它收回来 |
 
 ## 架构
 
@@ -60,7 +62,7 @@
 | `AWS::S3::Bucket` | 名字 `artifacts-<account>-<region>`；开版本控制，阻止公开访问，SSE-S3，7 天后清理没传完的分片；`DeletionPolicy: Retain`，删 stack 也不删数据 |
 | `AWS::S3::BucketPolicy` | 拒绝非 HTTPS 访问；允许 `lambda.amazonaws.com` 读 `code/web.zip`，用 `aws:SourceArn` 限定为这个函数的 Revision。Lambda 建 Revision 时会检查这条权限，所以 Revision 要等 bucket policy 建好 |
 | `AWS::IAM::Role` | Web Function 执行角色：写日志，对 bucket 只读（GetObject、ListBucket、ListBucketVersions） |
-| `AWS::IAM::ManagedPolicy` | 开发机写入用的最小权限：读 bucket，只能写 `files/`、`previews/`、`index/`（写不了 `code/`），调 Bedrock，读这个 stack。挂到其它机器的角色或用户上 |
+| `AWS::IAM::ManagedPolicy` | 开发机写入用的最小权限：读 bucket，只能写 `files/`、`previews/`、`index/`（写不了 `code/`），能删 `files/`、`previews/` 下的对象版本（`forget` 和过期要用），调 Bedrock，读这个 stack。挂到其它机器的角色或用户上 |
 | `AWS::Lambda::WebFunction` | `artifacts` |
 | `AWS::Lambda::WebFunctionRevision` | 代码包是 `s3://<bucket>/code/web.zip`，固定到具体的对象版本；`nodejs24.x` |
 | `AWS::Lambda::WebFunctionEndpoint` | `HomeRegion`，`ApplicationManaged`（登录在应用里做） |
@@ -77,6 +79,7 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 {
   "machine": "devbox",
   "updated": "2026-11-30T08:00:00Z",
+  "forgotten": { "/tmp/notes/draft.md": "2026-12-02T05:00:00Z" },
   "items": {
     "/home/me/shop-architecture.html": {
       "key": "files/devbox/home/me/shop-architecture.html",
@@ -111,7 +114,8 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 - `project`：文件所在 git 仓库的名字。worktree 用主仓库的名字（从 `git rev-parse --git-common-dir` 得出）。不在仓库里就是 `null`。
 - `agent`、`session`、`prompt`：找不到产生它的会话（比如是人手动建的文件）就是 `null`。这是正常情况，不算错误。
 - `errors`：派生步骤失败的记录，比如描述生成失败、转 PDF 失败。原文件照样上传，错误在网页上显示出来，不会悄悄吞掉。
-- 本地文件删了，S3 和索引里的记录保留。归档的意义就在这里。
+- `forgotten`：用 `artifacts forget` 删掉的路径和删除时间。没有就省略。
+- 本地文件删了，S3 和索引里的记录保留，直到过期。归档的意义就在这里。
 
 ## 采集规则
 
@@ -129,6 +133,7 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 6. 文件写完 5 秒内不再变化，才算写完了。
 7. `sha256` 和索引里记录的不一样，才算有新内容。内容没变就不上传。新文件的内容和本机索引里另一个路径完全一样，也不上传，比如同一个报告在三个目录各拷了一份。已归档的 html、md 要显示的文件除外：网页按自己的路径找图，图必须放在那个路径上。`artifacts upload` 不受后一半限制。
 8. 文件的 mtime 不早于 watcher 安装时间，或者是 `backfill` 指定的起始时间。watcher 重启后，会补上停机期间新产生、提过的文件。
+9. 不在索引的 `forgotten` 里。`artifacts upload` 不受这一条限制，传完就从 `forgotten` 里去掉。
 
 ## 哪些算提过
 
@@ -141,6 +146,19 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 路径可以是绝对路径、`~/` 路径，或按会话 cwd 解析的相对路径。`file://` 链接按 URL 解码；去掉结尾的 `:行号`、`#锚点` 和 `.:!?`；路径前后紧贴的中文也去掉，比如“写到/tmp/a/report.html里”。
 
 这条规则会漏掉脚本批量生成、回复里只提了上一层目录的文件，比如 `i18n/en/labs/*.html` 翻译页。漏掉的用 `artifacts upload` 手动补。
+
+## 删除和过期
+
+两种删除都只动 S3 和索引，本地文件不动。删除是把这个 key 的每个版本按版本号删掉，不留删除标记，网页上就找不到了。每台机器只删自己 `files/<machine>/`、`previews/<machine>/` 下的对象，只改自己的索引。
+
+- **`artifacts forget <文件>…`**：删掉这些文件的所有版本、PDF 预览和索引条目，路径记进 `forgotten`。之后 watcher 和 `backfill` 都跳过它，哪怕 agent 又在回复里提到它、已归档的网页加载它。还没归档的文件也能 forget，用来提前挡住。想再收，用 `artifacts upload`。
+- **过期**：watcher 启动时和之后每 24 小时清理一次，删掉归档满 60 天的版本（按 S3 的 `LastModified`）。还在改的文件只删旧版本，索引里的版本数跟着减；最新版本也满了 60 天，就连索引条目一起删。过期的文件不记进 `forgotten`：之后改了内容、agent 又提到它，照常当新文件收。
+  - 例外：留下来的网页要显示的文件（“哪些算提过”最后一条），保留当前版本，只删旧版本。不然报告上周改过、截图两个月没动，报告就没图了。网页加载了什么从本地读，本地网页删了就不再算。
+  - 例子：一份报告 12-01 归档，12-20 改过一次。到 01-30，12-01 那个版本删掉，条目还在，版本数从 2 变 1。到 02-18，12-20 的版本也删掉，条目没了。
+  - 清理在每台机器的 watcher 里做。一台机器不再跑 watcher，它的归档就不会过期，要手动清。
+- 两种删除都先改索引再删对象。删对象失败（比如没有删除权限）时，索引里已经没有这个条目，留下的对象下次清理时删掉，forget 可以重跑。
+- 已经部署过的账号，先 `artifacts deploy` 让 writer policy 带上删除权限，再更新各台机器。
+- 取舍：writer policy 允许删 `files/*`、`previews/*` 下任何机器的版本，没有按机器限定。按机器限定要给每台机器单独的 policy 或 principal tag；现在所有机器都是同一个人的，不做。
 
 ## 找到触发产物的需求
 
@@ -215,9 +233,10 @@ pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc �
 |---|---|
 | `artifacts deploy [--region] [--stack artifacts]` | 每个账号跑一次。部署或更新云资源，第一次部署要设密码（从标准输入读，或用 `--password-file`），最后打印访问地址 |
 | `artifacts install [--machine 名字] [--root 目录]… [--region] [--stack]` | 每台机器跑一次。把运行文件装到 `~/.local/share/artifacts`，写 `~/.config/artifacts/config.json`，装后台服务，建 `~/.local/bin/artifacts`。检查能不能访问 stack，访问不了就给出挂哪个 policy 的指引 |
-| `artifacts status` | 服务状态、配置、访问地址、本机已归档的数量 |
+| `artifacts status` | 服务状态、配置、访问地址、本机已归档的数量、保留期 |
 | `artifacts backfill [--days 30] [--yes]` | 不加 `--yes` 只列数量和总大小，以及各条规则挡掉了多少，加了才上传 |
-| `artifacts upload <文件>…` | 手动上传，规则同上，但跳过第 2、4、5、8 条和第 7 条的后一半 |
+| `artifacts upload <文件>…` | 手动上传，规则同上，但跳过第 2、4、5、8、9 条和第 7 条的后一半 |
+| `artifacts forget <文件>…` | 从归档里删掉这些文件，以后也不再收，见“删除和过期” |
 | `artifacts note <文件> <文字>` | 给已经归档的文件补一段说明，会被搜索 |
 | `artifacts search <关键词> [--project] [--machine] [--type] [--json]` | 搜索所有机器的产物，打印预览链接 |
 | `artifacts url <文件>` | 打印这个文件的预览链接 |
@@ -253,3 +272,5 @@ pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc �
 8. 搜索中文关键词、搜标签、搜需求原话，都能命中。
 9. `artifacts search` 和 `artifacts url` 在命令行里能用。
 10. `python scripts/check.py` 通过。
+11. `artifacts forget` 一个已归档的文件以后，网页上找不到它，S3 里没有它的版本。再在回复里提到它、重启 watcher，它也不会回来；`artifacts upload` 能把它收回来。
+12. 测试脚本用 0 天的保留期跑一次清理，只删本机前缀下的版本，别的机器的不动，索引条目跟着删。

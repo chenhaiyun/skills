@@ -9,13 +9,17 @@ function emptyIndex(machine) {
   return { machine, updated: null, items: {} };
 }
 
-/** {doc, etag}; etag is null when the index does not exist yet. */
-export async function readIndex(s3, bucket, machine) {
+/**
+ * {doc, etag}; etag is null when the index does not exist yet. With ifNoneMatch (an ETag read
+ * before), null when the index has not changed since: S3 answers 304 without the body.
+ */
+export async function readIndex(s3, bucket, machine, { ifNoneMatch } = {}) {
   try {
-    const r = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: indexKey(machine) }));
+    const r = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: indexKey(machine), ...(ifNoneMatch ? { IfNoneMatch: ifNoneMatch } : {}) }));
     return { doc: JSON.parse(await r.Body.transformToString()), etag: r.ETag };
   } catch (e) {
     if (e.name === "NoSuchKey") return { doc: emptyIndex(machine), etag: null };
+    if (ifNoneMatch && e.$metadata?.httpStatusCode === 304) return null;
     throw e;
   }
 }
@@ -27,22 +31,23 @@ function isConflict(e) {
 
 /**
  * Read-modify-write the machine's index. mutate(doc) changes doc in place; it may run more than
- * once when another process wrote in between. Returns the written doc.
+ * once when another process wrote in between. When it returns false nothing is written.
+ * Returns {doc, etag} as written (or as read, when mutate returned false).
  */
 export async function updateIndex(s3, bucket, machine, mutate) {
   for (let attempt = 0; attempt < RETRIES; attempt++) {
     const { doc, etag } = await readIndex(s3, bucket, machine);
-    await mutate(doc);
+    if ((await mutate(doc)) === false) return { doc, etag };
     doc.updated = new Date().toISOString();
     try {
-      await s3.send(new PutObjectCommand({
+      const r = await s3.send(new PutObjectCommand({
         Bucket: bucket,
         Key: indexKey(machine),
         Body: JSON.stringify(doc),
         ContentType: "application/json",
         ...(etag ? { IfMatch: etag } : { IfNoneMatch: "*" }),
       }));
-      return doc;
+      return { doc, etag: r.ETag };
     } catch (e) {
       if (!isConflict(e)) throw e;
       await new Promise((r) => setTimeout(r, 100 + Math.random() * 400 * (attempt + 1)));

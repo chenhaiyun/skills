@@ -30,6 +30,10 @@ artifacts upload <file>   # archives it now (idempotent) and prints the preview 
 
 `artifacts url <file>` prints the link of a file that is already archived. When you know something the description can't see (what the file is for, which version is final), record it: `artifacts note <file> "终版，发给客户的那份"`.
 
+## Removing a file from the archive
+
+Every version is deleted 60 days after it was archived; a file still being changed keeps its newer versions. When the user asks to remove something sooner, run `artifacts forget <file>...` (ask first: it deletes every version). It also records the path so the file is never archived again, even when someone names it later; `artifacts upload <file>` takes it back. Deleting the S3 objects by hand doesn't do that, and the next time the path is named the file comes back.
+
 ## Setting up
 
 Each step is idempotent; rerun it to update.
@@ -37,6 +41,8 @@ Each step is idempotent; rerun it to update.
 1. **Once per AWS account**: `artifacts deploy --region <region>` (from the skill folder: `node <skill>/bin/artifacts.mjs deploy`). It creates one versioned S3 bucket and one Lambda Web Function with CloudFormation, and asks for the site password the first time. Creating AWS resources costs money, so confirm with the user before the first deploy.
 2. **Once per machine**: `node <skill>/bin/artifacts.mjs install [--machine <short name>] [--root <extra dir>]`. It needs Node.js 22+, git, and AWS credentials that can use the stack. If write access is denied, it prints the writer policy ARN to attach; attaching IAM policies is the user's call.
 3. Optional, to archive older files: `artifacts backfill --days 30` lists the count and size; after the user agrees, rerun it with `--yes`.
+
+When updating an account deployed before forget existed, run `artifacts deploy` before reinstalling the machines: the writer policy needs its delete permission, or forget and the expiry remove entries but leave the objects.
 
 `artifacts status` shows the service state, site URL and counts. Logs: `journalctl --user -u artifacts -f` (Linux) or `~/Library/Logs/artifacts.log` (macOS). Office previews need LibreOffice with Impress, Writer and Calc (`soffice`), and video descriptions need `ffmpeg`. When either is missing, the file is still archived and the entry shows the error.
 
