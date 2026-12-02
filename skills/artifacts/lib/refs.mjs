@@ -6,21 +6,31 @@ import path from "node:path";
 import { classify } from "./rules.mjs";
 
 const PAGE_TYPES = new Set(["html", "md"]);
-const READ_MAX = 10 * 1024 * 1024;
-const ATTR = /\b(?:src|poster|data)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
-const SRCSET = /\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
-const CSS_URL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)/gi;
-const MD_IMAGE = /!\[[^\]]*\]\(\s*(?:<([^>]*)>|([^)\s]+))/g; // ![alt](ref)
+// Pages bigger than this are not read for refs. Every quantifier below is bounded, so a page full of
+// unclosed `src="` or `![` costs at most READ_MAX x 1000 steps, not READ_MAX squared.
+export const READ_MAX = 5 * 1024 * 1024;
+const Q = (cls) => `${cls}{0,1000}`;
+const VALUE = `\\s*=\\s*(?:"(${Q('[^"]')})"|'(${Q("[^']")})'|(${Q("[^\\s\"'>]")}))`;
+const ATTR = new RegExp(`\\b(?:src|poster|data)${VALUE}`, "gi");
+const SVG_IMAGE = new RegExp(`<image\\b${Q("[^<>]")}?\\bhref${VALUE}`, "gi"); // <image href> and xlink:href
+const SRCSET = new RegExp(`\\bsrcset\\s*=\\s*(?:"(${Q('[^"]')})"|'(${Q("[^']")})')`, "gi");
+const CSS_URL = new RegExp(`url\\(\\s*(?:"(${Q('[^"]')})"|'(${Q("[^']")})'|(${Q("[^()\\s\"']")}))\\s*\\)`, "gi");
+const MD_IMAGE = new RegExp(`!\\[${Q("[^[\\]\\n]")}\\]\\(\\s*(?:<(${Q("[^>\\n]")})>|(${Q("[^)\\s]")}))`, "g"); // ![alt](ref)
+const MD_REF_IMAGE = new RegExp(`!\\[(${Q("[^[\\]\\n]")})\\]\\[(${Q("[^\\]\\n]")})\\]`, "g"); // ![alt][id]
+const MD_DEF = new RegExp(`^ {0,3}\\[(${Q("[^\\]\\n]")})\\]:[ \\t]*<?(${Q("[^\\s>]")})`, "gm"); // [id]: ref
 
 const first = (m) => m.slice(1).find((g) => g !== undefined);
 
 /** The relative refs a page's text loads, as written (no scheme, not rooted, not a bare #anchor). */
 export function refsIn(text, type) {
   const out = [];
-  for (const m of text.matchAll(ATTR)) out.push(first(m));
+  for (const re of [ATTR, SVG_IMAGE, CSS_URL]) for (const m of text.matchAll(re)) out.push(first(m));
   for (const m of text.matchAll(SRCSET)) for (const c of first(m).split(",")) out.push(c.trim().split(/\s+/)[0]);
-  for (const m of text.matchAll(CSS_URL)) out.push(first(m));
-  if (type === "md") for (const m of text.matchAll(MD_IMAGE)) out.push(first(m));
+  if (type === "md") {
+    for (const m of text.matchAll(MD_IMAGE)) out.push(first(m));
+    const defs = new Map([...text.matchAll(MD_DEF)].map((m) => [m[1].trim().toLowerCase(), m[2]]));
+    for (const m of text.matchAll(MD_REF_IMAGE)) out.push(defs.get((m[2] || m[1]).trim().toLowerCase()));
+  }
   return out.map((r) => r?.replaceAll("&amp;", "&").trim()).filter((r) => r && !/^(?:[a-z][a-z0-9+.-]*:|[/#?])/i.test(r));
 }
 
@@ -45,8 +55,9 @@ export function resolveRefs(absPage, text, type) {
  * from disk once per archived mtime. `add` counts a page that is about to be archived (backfill).
  */
 export class PageRefs {
-  constructor(entries) {
+  constructor(entries, log = () => {}) {
     this.entries = entries;
+    this.log = log;
     this.cache = new Map(); // page path -> {mtime, refs}
     this.extra = new Map(); // page path -> type
   }
@@ -59,23 +70,32 @@ export class PageRefs {
     const items = await this.entries();
     const pages = new Map(this.extra);
     for (const e of Object.values(items)) if (PAGE_TYPES.has(e.type)) pages.set(e.path, e.type);
-    for (const [page, type] of pages) {
-      const mtime = items[page]?.mtime ?? "new";
-      let c = this.cache.get(page);
-      if (!c || c.mtime !== mtime) this.cache.set(page, (c = { mtime, refs: await readRefs(page, type) }));
-      if (c.refs.has(absPath)) return true;
-    }
+    for (const [page, type] of pages) if ((await this.#refs(page, type, items)).has(absPath)) return true;
     return false;
   }
-}
 
-async function readRefs(page, type) {
-  try {
-    const st = await fs.stat(page);
-    if (st.size > READ_MAX) return new Set();
-    return resolveRefs(page, await fs.readFile(page, "utf8"), type);
-  } catch (e) {
-    if (e.code === "ENOENT") return new Set(); // the page was deleted after it was archived
-    throw e;
+  /** The files an archived page shows. */
+  async refsOf(absPage) {
+    const items = await this.entries();
+    const type = items[absPage]?.type;
+    return PAGE_TYPES.has(type) ? this.#refs(absPage, type, items) : new Set();
+  }
+
+  // Read once per archived mtime. A page that can't be read shows nothing: logged once, and it doesn't
+  // stop the files of every other page.
+  async #refs(page, type, items) {
+    const mtime = items[page]?.mtime ?? "new";
+    let c = this.cache.get(page);
+    if (c?.mtime === mtime) return c.refs;
+    let refs = new Set();
+    try {
+      const st = await fs.stat(page);
+      if (st.size > READ_MAX) this.log(`${page}: over ${READ_MAX} bytes, the files it shows aren't let in`);
+      else refs = resolveRefs(page, await fs.readFile(page, "utf8"), type);
+    } catch (e) {
+      if (e.code !== "ENOENT") this.log(`reading ${page} for the files it shows: ${e.message}`); // ENOENT: deleted since
+    }
+    this.cache.set(page, (c = { mtime, refs }));
+    return refs;
   }
 }

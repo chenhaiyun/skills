@@ -392,35 +392,48 @@ async function cmdBackfill(args) {
   const skipped = {};
   const skip = (k) => { skipped[k] = (skipped[k] ?? 0) + 1; };
   await told.refresh({ force: true });
-  const files = [];
-  for (const root of cfg.roots) for await (const f of walk(root, sinceMs)) files.push(f);
-  // Pages first: a file a page to be archived refers to is let in like one an archived page refers to.
-  const isPage = (f) => ["html", "md"].includes(classify(f.path).type);
-  files.sort((a, b) => isPage(b) - isPage(a));
-  for (const f of files) {
+  const NOT_TOLD = "agent 没跟用户提过的";
+  // The same checks, in the same order, as pipeline.process. Returns why f is skipped, or adds it to todo.
+  const check = async (f) => {
     const prev = known[f.path];
-    if (prev && prev.size === f.stats.size && prev.mtime === new Date(f.stats.mtimeMs).toISOString()) continue;
-    // the same checks, in the same order, as pipeline.process
     const inPage = !prev && (await pipeline.pages.has(f.path));
-    if (!prev && !inPage && !told.has(f.path)) {
-      skip("agent 没跟用户提过的");
-      continue;
-    }
+    if (!prev && !inPage && !told.has(f.path)) return NOT_TOLD;
     const git = await gitInfo(f.path);
-    if (git.tracked) continue;
+    if (git.tracked) return "tracked";
     const why = await notMadeHere(f.path, classify(f.path).type, { inRepo: Boolean(git.repo), roots: cfg.roots });
-    if (why) {
-      skip(why.startsWith("saved") ? "抓下来的网页" : "项目副本里的文件");
-      continue;
-    }
+    if (why) return why.startsWith("saved") ? "抓下来的网页" : "项目副本里的文件";
     const sha = await sha256(f.path);
-    if (!prev && !inPage && shas.has(sha)) {
-      skip("内容和别的文件重复");
-      continue;
-    }
+    if (!prev && !inPage && shas.has(sha)) return "内容和别的文件重复";
     shas.add(sha);
     pipeline.pages.add(f.path, classify(f.path).type);
     todo.push(f);
+    return null;
+  };
+  const files = [];
+  for (const root of cfg.roots) {
+    for await (const f of walk(root, sinceMs)) {
+      const prev = known[f.path];
+      if (!(prev && prev.size === f.stats.size && prev.mtime === new Date(f.stats.mtimeMs).toISOString())) files.push(f);
+    }
+  }
+  // Pages first, so the files a page about to be archived shows are let in too. A page can show another
+  // page (an iframe), so pages not told get looked at again while that lets more in.
+  const isPage = (f) => ["html", "md"].includes(classify(f.path).type);
+  let left = files.filter(isPage);
+  for (let n = Infinity; left.length && left.length < n; ) {
+    n = left.length;
+    const again = [];
+    for (const f of left) {
+      const why = await check(f);
+      if (why === NOT_TOLD) again.push(f);
+      else if (why && why !== "tracked") skip(why);
+    }
+    left = again;
+  }
+  for (const f of left) skip(NOT_TOLD);
+  for (const f of files.filter((f) => !isPage(f))) {
+    const why = await check(f);
+    if (why && why !== "tracked") skip(why);
   }
   const byType = {};
   let bytes = 0;

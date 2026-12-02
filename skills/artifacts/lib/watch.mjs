@@ -181,7 +181,7 @@ export async function runWatcher({ pipeline, roots, sinceMs, log, retryEveryMs =
   const live = roots.filter((r) => fs.existsSync(r.path));
   for (const r of roots) if (!live.includes(r)) log(`root ${r.path} does not exist; not watching it`);
   const waiting = new Map();
-  const queue = new Queue((p) => pipeline.process(p, { sinceMs }).then((s) => {
+  const queue = new Queue((p) => pipeline.process(p, { sinceMs }).then(async (s) => {
     if (s === NOT_TOLD) {
       try {
         waiting.set(p, fs.statSync(p).mtimeMs);
@@ -191,6 +191,8 @@ export async function runWatcher({ pipeline, roots, sinceMs, log, retryEveryMs =
       return;
     }
     waiting.delete(p);
+    // A new page may show files that were skipped before it was archived: as not told, or as copies.
+    if (s === "uploaded") for (const r of await pipeline.pages.refsOf(p)) queue.push(r);
     if (s !== "uploaded" && !["skip: unchanged", "skip: older", "skip: gone"].some((q) => s.startsWith(q))) log(`${s}: ${p}`);
   }), log);
   const retry = setInterval(async () => {

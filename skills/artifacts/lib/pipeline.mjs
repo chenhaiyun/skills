@@ -43,7 +43,7 @@ export class Pipeline {
   constructor(ctx) {
     this.ctx = ctx;
     this.index = null;
-    this.pages = new PageRefs(() => this.entries());
+    this.pages = new PageRefs(() => this.entries(), ctx.log);
   }
 
   /** Whether a new file may be archived: it was told to the user, or an archived page refers to it. */

@@ -99,6 +99,7 @@ test("runWatcher retries a file not told yet once it is told", async () => {
     const pipeline = {
       process: async (p) => (calls.push(p), toldPaths.has(p) ? "uploaded" : NOT_TOLD),
       isTold: async (p) => toldPaths.has(p),
+      pages: { refsOf: async () => new Set() },
     };
     const stop = await runWatcher({ pipeline, roots: [{ path: dir }], sinceMs: 0, log: () => {}, retryEveryMs: 50 });
     await until(() => calls.length >= 1);
@@ -109,6 +110,30 @@ test("runWatcher retries a file not told yet once it is told", async () => {
     assert.deepEqual(calls, [file, file]);
     await new Promise((r) => setTimeout(r, 200));
     assert.equal(calls.length, 2); // archived: no longer waiting
+    stop();
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("runWatcher queues the files a page shows once the page is archived", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-refs-"));
+  try {
+    const img = path.join(dir, "a.png");
+    const page = path.join(dir, "index.html");
+    await fs.writeFile(img, "png");
+    const calls = [];
+    // the image was skipped as a copy before the page came: no retry would bring it back
+    const pipeline = {
+      process: async (p) => (calls.push(p), p === img && !calls.includes(page) ? "skip: same content as x" : "uploaded"),
+      isTold: async () => false,
+      pages: { refsOf: async (p) => new Set(p === page ? [img] : []) },
+    };
+    const stop = await runWatcher({ pipeline, roots: [{ path: dir }], sinceMs: 0, log: () => {}, retryEveryMs: 50 });
+    await until(() => calls.length >= 1);
+    await fs.writeFile(page, '<img src="a.png">');
+    await until(() => calls.filter((p) => p === img).length >= 2);
+    assert.deepEqual(calls, [img, page, img]);
     stop();
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
