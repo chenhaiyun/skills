@@ -17,7 +17,7 @@
 | 采集 | 每台机器一个常驻 watcher（Linux 用 systemd user service，macOS 用 launchd），不依赖 agent 的 hook，所以脚本生成的文件（ffmpeg 出的 mp4、soffice 出的 pdf）也能收到，只要 agent 跟用户提过（见“只收交付物”）。直接用 `fs.watch`，不给每个文件留状态：Linux 每个目录一个 inotify watch，macOS 每个根目录一个递归 FSEvents watch |
 | 收哪些 | 只收 git 没跟踪的文件，包括被 ignore 的和根本不在仓库里的。已提交的文件本来就在 git 里，不重复存 |
 | 只收交付物（2026-12-01） | 只收 agent 跟用户提过的文件：回复里写了它或它所在目录的路径，或者用写文件的工具直接写了它。按目录名、文件名猜垃圾挡不干净：最近 10 天的 3,810 个候选里，提到过的只有约 1,000 个，没提到的抽样全是视频抽帧、调试截图、下载的网页和拷贝来的 skill |
-| 目录 | 默认盯 `~/.t3/worktrees`、`~/.codex/worktrees`、`/tmp`（都递归）和 `~`（只看这一层），可以追加。符号链接不跟随 |
+| 目录 | 默认盯 `~/.t3/worktrees`、`~/.t3/scratch`（T3 里不选项目开的会话在这里干活）、`~/.codex/worktrees`、`/tmp`（都递归）和 `~`（只看这一层），可以追加。重装时保留已有目录，并补上后来新增的默认目录。符号链接不跟随 |
 | 类型 | md、markdown、html、htm、pdf、pptx、docx、xlsx、png、jpg、jpeg、gif、webp、svg、mp4、mov、webm，单个文件最大 500 MB |
 | 描述 | 自动生成：文件内容 + 触发它的那句需求 → Bedrock 小模型 → 标题、1–2 句描述、标签。agent 可以用 `artifacts note` 补充 |
 | 图片和视频 | 图片直接给多模态模型看，视频用 ffmpeg 抽 3 帧再看 |
@@ -122,7 +122,7 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 一个文件同时满足下面几条才会上传：
 
 1. 扩展名在上面的类型表里，大小在 1 B 到 500 MB 之间。
-2. 相对监控根目录的路径里，没有以 `.` 开头的目录，也没有这些目录：`node_modules`、`__pycache__`、`venv`、`dist`、`build`、`out`、`coverage`、`target`、`site-packages`、`playwright-report`、`test-results`、`frames`（视频渲染逐帧输出的图片，一次几千张），以及 `claude-<本机用户的 uid>`（Claude Code 的临时目录 `/tmp/claude-<uid>`，里面是它自带的 skill 等文件）。
+2. 相对监控根目录的路径里，没有以 `.` 开头的目录，也没有这些目录：`node_modules`、`__pycache__`、`venv`、`dist`、`build`、`coverage`、`target`、`site-packages`、`playwright-report`、`test-results`、`frames`（视频渲染逐帧输出的图片，一次几千张）。`out` 不在里面：brand skill 和视频脚本把成品写进 `out/`，而构建产物有“提过”那条挡着，以及 `claude-<本机用户的 uid>`（Claude Code 的临时目录 `/tmp/claude-<uid>`，里面是它自带的 skill 等文件）。
    - 内容规则认不出一张图片是下载的还是生成的，所以靠约定在源头分开：agent 把下载或抓取的资料放进以 `.` 开头的目录（比如 `.ref/`），这一条就会跳过它们。约定写在 SKILL.md 里，也写在每台机器的 `~/.claude/CLAUDE.md` 和 `~/.codex/AGENTS.md` 里（手工添加，不随 `artifacts install` 带过去）。
 3. 如果在 git 仓库里，`git ls-files --error-unmatch` 判定它没被跟踪。
 4. 不是下载或拷贝来的材料：
