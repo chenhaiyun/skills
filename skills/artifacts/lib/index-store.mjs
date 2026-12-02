@@ -31,12 +31,13 @@ function isConflict(e) {
 
 /**
  * Read-modify-write the machine's index. mutate(doc) changes doc in place; it may run more than
- * once when another process wrote in between. Returns {doc, etag} as written.
+ * once when another process wrote in between. When it returns false nothing is written.
+ * Returns {doc, etag} as written (or as read, when mutate returned false).
  */
 export async function updateIndex(s3, bucket, machine, mutate) {
   for (let attempt = 0; attempt < RETRIES; attempt++) {
     const { doc, etag } = await readIndex(s3, bucket, machine);
-    await mutate(doc);
+    if ((await mutate(doc)) === false) return { doc, etag };
     doc.updated = new Date().toISOString();
     try {
       const r = await s3.send(new PutObjectCommand({

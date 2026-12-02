@@ -146,6 +146,26 @@ test("expire keeps an entry whose new version was uploaded after the listing", a
   assert.deepEqual(fileVersions(s3, "files/m/tmp/a.md"), [doc.items["/tmp/a.md"].versionId]);
 });
 
+test("expire keeps the current version of a file a page that stays shows", async () => {
+  const s3 = fakeS3();
+  const t0 = Date.parse("2026-12-01T00:00:00Z");
+  s3.at(t0);
+  await archive(s3, "m", "/tmp/r/index.html");
+  await archive(s3, "m", "/tmp/r/img/a.png");
+  await archive(s3, "m", "/tmp/r/img/a.png"); // an older version of the screenshot still goes
+  await archive(s3, "m", "/tmp/old/index.html");
+  await archive(s3, "m", "/tmp/old/b.png");
+  s3.at(t0 + 20 * DAY);
+  await archive(s3, "m", "/tmp/r/index.html");
+  const shows = async (p) => ({ "/tmp/r/index.html": ["/tmp/r/img/a.png"], "/tmp/old/index.html": ["/tmp/old/b.png"] })[p] ?? [];
+  const r = await expire({ s3, bucket: "b", machine: "m" }, { now: t0 + 61 * DAY, shows });
+  const { doc } = await readIndex(s3, "b", "m");
+  assert.deepEqual(Object.keys(doc.items).sort(), ["/tmp/r/img/a.png", "/tmp/r/index.html"]);
+  assert.equal(doc.items["/tmp/r/img/a.png"].versions, 1);
+  assert.deepEqual(fileVersions(s3, "files/m/tmp/r/img/a.png"), [doc.items["/tmp/r/img/a.png"].versionId]);
+  assert.equal(r.removed, 2); // the old page and the picture only it showed
+});
+
 test("readIndex with ifNoneMatch returns null when unchanged", async () => {
   const s3 = fakeS3();
   const { etag } = await updateIndex(s3, "b", "m", () => {});

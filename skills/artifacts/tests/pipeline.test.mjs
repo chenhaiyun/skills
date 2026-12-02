@@ -155,3 +155,49 @@ test("process: a forgotten file stays out, even told or shown by a page, until a
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("process: forget while the version is uploaded or described leaves no entry behind", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-pipeline-"));
+  const home = process.env.HOME;
+  process.env.HOME = dir;
+  try {
+    const told = { refresh: async () => {}, has: () => true };
+    const s3 = fakeS3();
+    const deleted = [];
+    const send = s3.send.bind(s3);
+    let duringPut = null;
+    s3.send = async (cmd) => {
+      if (cmd.constructor.name === "DeleteObjectsCommand") deleted.push(...cmd.input.Delete.Objects.map((o) => o.Key));
+      if (duringPut && cmd.constructor.name === "PutObjectCommand" && cmd.input.Key.startsWith("files/")) {
+        const f = duringPut;
+        duringPut = null;
+        await f();
+      }
+      return send(cmd);
+    };
+    let duringDescribe = null;
+    const bedrock = { send: async () => { if (duringDescribe) await duringDescribe(); throw new Error("no model in tests"); } };
+    const ctx = { s3, bedrock, bucket: "b", machine: "m", model: "x", region: "us-east-1", roots: [{ path: dir }], told, log: () => {} };
+    const watcher = new Pipeline(ctx);
+    const cli = new Pipeline(ctx);
+
+    // while the description is written (minutes, for a video)
+    const a = path.join(dir, "a.png");
+    await fs.writeFile(a, "png");
+    duringDescribe = () => cli.forget([a]);
+    await watcher.process(a);
+    duringDescribe = null;
+    assert.equal((await new Pipeline(ctx).entries())[a], undefined);
+
+    // between the last check and the upload (hashing a big file)
+    const b = path.join(dir, "b.md");
+    await fs.writeFile(b, "# b");
+    duringPut = () => cli.forget([b]);
+    assert.equal(await watcher.process(b), FORGOTTEN);
+    assert.equal((await new Pipeline(ctx).entries())[b], undefined);
+    assert.ok(deleted.includes(`files/m${b}`), "the version written after forget is deleted too");
+  } finally {
+    process.env.HOME = home;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

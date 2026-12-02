@@ -11,7 +11,7 @@ import { gitInfo } from "./git.mjs";
 import { officeToPdf } from "./media.mjs";
 import { CONTENT_TYPES, MAX_SIZE, classify, fileKey, inRoots, notMadeHere, previewKey } from "./rules.mjs";
 import { readIndex, updateIndex } from "./index-store.mjs";
-import { expire, forget } from "./purge.mjs";
+import { deleteVersions, expire, forget } from "./purge.mjs";
 import { PageRefs } from "./refs.mjs";
 import { NOT_TOLD } from "./told.mjs";
 
@@ -86,9 +86,9 @@ export class Pipeline {
     return r;
   }
 
-  /** Delete versions past the retention (purge.expire). */
+  /** Delete versions past the retention (purge.expire); files a kept page shows stay. */
   async expire(opts) {
-    const r = await expire(this.ctx, opts);
+    const r = await expire(this.ctx, { shows: (p) => this.pages.refsOf(p), ...opts });
     if (r.doc) this.#cache(r);
     return r;
   }
@@ -130,8 +130,8 @@ export class Pipeline {
     if (!force) {
       await this.refresh();
       if (await this.forgotten(absPath)) return FORGOTTEN;
-      // expired meanwhile: now it is a new file, with the checks a new file gets
-      if (prev && !this.index.items[absPath]) return this.process(absPath, { sinceMs, force });
+      // changed meanwhile (expired, or a newer version): decide again on the index as it is now
+      if (this.index.items[absPath]?.versionId !== prev?.versionId) return this.process(absPath, { sinceMs, force });
     }
 
     const git = await gitInfo(absPath);
@@ -153,20 +153,29 @@ export class Pipeline {
 
     const key = fileKey(machine, absPath);
     const versionId = await put(s3, bucket, key, absPath, st.size, CONTENT_TYPES[kind.ext], sha);
-    log(`uploaded ${absPath}`);
-    // Record the new version right away; the description below can take minutes.
+    // Record the new version right away; the description below can take minutes. Forgotten since the
+    // check above (hashing a big file takes a while): drop the version just written instead.
+    let forgottenMeanwhile = false;
     await this.save(absPath, (e, doc) => {
+      forgottenMeanwhile = !force && Boolean(doc.forgotten?.[absPath]);
+      if (forgottenMeanwhile) return false;
       if (force && doc.forgotten) delete doc.forgotten[absPath]; // an explicit upload takes it back
       Object.assign(e, {
         key, path: absPath, machine, name: path.basename(absPath), type: kind.type, ext: kind.ext,
         size: st.size, mtime, uploaded: new Date().toISOString(), sha256: sha, versionId,
         versions: (e.versions ?? 0) + 1, project: git.project, branch: git.branch, note: e.note ?? "",
       });
-    });
+    }, { create: true });
+    if (forgottenMeanwhile) {
+      await deleteVersions(s3, bucket, [{ Key: key, VersionId: versionId }]);
+      return FORGOTTEN;
+    }
+    log(`uploaded ${absPath}`);
 
     const errors = [];
     let preview = null;
     let previewPdf = null;
+    let previewVersion = null;
     // A dot directory, so the watcher on /tmp ignores our own scratch files.
     const tmp = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-"));
     try {
@@ -175,7 +184,7 @@ export class Pipeline {
           previewPdf = await officeToPdf(absPath, tmp);
           const pst = await fs.stat(previewPdf);
           preview = previewKey(machine, absPath);
-          await put(s3, bucket, preview, previewPdf, pst.size, "application/pdf");
+          previewVersion = await put(s3, bucket, preview, previewPdf, pst.size, "application/pdf");
         } catch (e) {
           errors.push(`preview: ${e.message}`);
         }
@@ -203,22 +212,37 @@ export class Pipeline {
       }
       for (const err of errors) log(`${absPath}: ${err}`);
 
-      await this.save(absPath, (e) => Object.assign(e, {
-        agent: context?.agent ?? null, session: context?.session ?? null, prompt: context?.prompt ?? null,
-        title: desc.title, description: desc.description, tags: topicTags(desc.tags, [git.project, kind.ext, kind.type]),
-        excerpt: text, preview, errors,
-      }));
+      // Forgotten (or replaced) while the description was written: leave the entry alone, and take
+      // back the preview, which `forget` may have listed before it was written.
+      let kept = false;
+      await this.save(absPath, (e) => {
+        kept = e.versionId === versionId;
+        if (!kept) return false;
+        Object.assign(e, {
+          agent: context?.agent ?? null, session: context?.session ?? null, prompt: context?.prompt ?? null,
+          title: desc.title, description: desc.description, tags: topicTags(desc.tags, [git.project, kind.ext, kind.type]),
+          excerpt: text, preview, errors,
+        });
+      });
+      if (!kept && previewVersion && !(await this.entries())[absPath]) {
+        await deleteVersions(s3, bucket, [{ Key: preview, VersionId: previewVersion }]);
+      }
     } finally {
       await fs.rm(tmp, { recursive: true, force: true });
     }
     return "uploaded";
   }
 
-  /** Change one entry in this machine's index (created when missing). change(entry, doc). */
-  async save(absPath, change) {
+  /**
+   * Change one entry in this machine's index. change(entry, doc) may return false to write nothing.
+   * A missing entry is created only with create (a new version); otherwise nothing is written, so a
+   * late write can't bring back an entry `forget` or the expiry removed.
+   */
+  async save(absPath, change, { create = false } = {}) {
     this.#cache(await updateIndex(this.ctx.s3, this.ctx.bucket, this.ctx.machine, async (doc) => {
+      if (!doc.items[absPath] && !create) return false;
       const e = doc.items[absPath] ?? {};
-      await change(e, doc);
+      if ((await change(e, doc)) === false) return false;
       doc.items[absPath] = e;
     }));
   }

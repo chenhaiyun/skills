@@ -1,7 +1,7 @@
 // Deleting from the archive: `artifacts forget` and the expiry of old versions. Both delete object
 // versions by id, so no delete marker is left behind, and touch only this machine's prefixes and index.
 import { DeleteObjectsCommand, ListObjectVersionsCommand } from "@aws-sdk/client-s3";
-import { updateIndex } from "./index-store.mjs";
+import { readIndex, updateIndex } from "./index-store.mjs";
 import { fileKey, previewKey } from "./rules.mjs";
 
 /** Every version is deleted this many days after it was archived. */
@@ -66,20 +66,34 @@ export async function forget({ s3, bucket, machine }, absPaths) {
 /**
  * Delete every version of this machine's files and previews archived more than keepDays ago. An entry
  * whose current version goes is removed from the index; one that keeps newer versions gets its count.
+ * Except: a file a page that stays shows keeps its current version, or the page would lose it (a
+ * report changed last week whose screenshots haven't changed since two months). shows(absPath) gives
+ * the files a page shows.
  * The index goes first, so a failed delete leaves old versions the next run finds again.
  * Returns {doc, etag, removed, deleted}, or {removed: 0, deleted: 0} when nothing is old enough.
  */
-export async function expire({ s3, bucket, machine }, { now = Date.now(), keepDays = KEEP_DAYS } = {}) {
+export async function expire({ s3, bucket, machine }, { now = Date.now(), keepDays = KEEP_DAYS, shows = async () => [] } = {}) {
   const cutoff = now - keepDays * 86400e3;
   const all = [
     ...(await listVersions(s3, bucket, `files/${machine}/`)),
     ...(await listVersions(s3, bucket, `previews/${machine}/`)),
   ];
-  const old = all.filter((v) => v.LastModified.getTime() < cutoff);
-  if (!old.length) return { removed: 0, deleted: 0 };
   const id = (key, versionId) => `${key}\0${versionId}`;
-  const listed = new Set(all.map((v) => id(v.Key, v.VersionId)));
+  let old = all.filter((v) => v.LastModified.getTime() < cutoff);
+  if (!old.length) return { removed: 0, deleted: 0 };
   const gone = new Set(old.map((v) => id(v.Key, v.VersionId)));
+  const { doc: current } = await readIndex(s3, bucket, machine);
+  const cur = (e) => id(e.key, e.versionId);
+  const pages = Object.values(current.items).filter((e) => !gone.has(cur(e)));
+  while (pages.length) {
+    for (const p of await shows(pages.pop().path)) {
+      const e = current.items[p];
+      if (e && gone.delete(cur(e))) pages.push(e); // kept now, and what it shows in turn
+    }
+  }
+  old = old.filter((v) => gone.has(id(v.Key, v.VersionId)));
+  if (!old.length) return { removed: 0, deleted: 0 };
+  const listed = new Set(all.map((v) => id(v.Key, v.VersionId)));
   const left = {}; // key -> versions that stay
   for (const v of all) if (!v.marker && !gone.has(id(v.Key, v.VersionId))) left[v.Key] = (left[v.Key] ?? 0) + 1;
   const thinned = new Set(old.filter((v) => !v.marker).map((v) => v.Key));
