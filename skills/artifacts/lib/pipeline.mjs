@@ -11,8 +11,12 @@ import { gitInfo } from "./git.mjs";
 import { officeToPdf } from "./media.mjs";
 import { CONTENT_TYPES, MAX_SIZE, classify, fileKey, inRoots, notMadeHere, previewKey } from "./rules.mjs";
 import { readIndex, updateIndex } from "./index-store.mjs";
+import { expire, forget } from "./purge.mjs";
 import { PageRefs } from "./refs.mjs";
 import { NOT_TOLD } from "./told.mjs";
+
+/** What process() returns for a path `artifacts forget` removed. */
+export const FORGOTTEN = "skip: forgotten";
 
 /** The model's tags minus ones that only repeat a metadata field (project, extension, type). */
 function topicTags(tags = [], fields) {
@@ -43,6 +47,7 @@ export class Pipeline {
   constructor(ctx) {
     this.ctx = ctx;
     this.index = null;
+    this.etag = null;
     this.pages = new PageRefs(() => this.entries(), ctx.log);
   }
 
@@ -53,8 +58,39 @@ export class Pipeline {
   }
 
   async entries() {
-    if (!this.index) this.index = (await readIndex(this.ctx.s3, this.ctx.bucket, this.ctx.machine)).doc;
+    if (!this.index) await this.refresh();
     return this.index.items;
+  }
+
+  /** Paths `artifacts forget` removed: the watcher and backfill skip them. */
+  async forgotten(absPath) {
+    if (!this.index) await this.refresh();
+    return Boolean(this.index.forgotten?.[absPath]);
+  }
+
+  /** Reread the index if another process changed it; a 304 costs no body. */
+  async refresh() {
+    const r = await readIndex(this.ctx.s3, this.ctx.bucket, this.ctx.machine, { ifNoneMatch: this.etag ?? undefined });
+    if (r) this.#cache(r);
+  }
+
+  #cache({ doc, etag }) {
+    this.index = doc;
+    this.etag = etag;
+  }
+
+  /** Remove absPaths from the archive and skip them from now on (purge.forget). */
+  async forget(absPaths) {
+    const r = await forget(this.ctx, absPaths);
+    this.#cache(r);
+    return r;
+  }
+
+  /** Delete versions past the retention (purge.expire). */
+  async expire(opts) {
+    const r = await expire(this.ctx, opts);
+    if (r.doc) this.#cache(r);
+    return r;
   }
 
   /**
@@ -67,6 +103,7 @@ export class Pipeline {
     if (!kind) return "skip: not an artifact type";
     // The directory rules, here too: files a page refers to come straight from the page, not from walk().
     if (!force && !inRoots(absPath, this.ctx.roots)) return "skip: outside the roots or in an ignored folder";
+    if (!force && (await this.forgotten(absPath))) return FORGOTTEN;
     let st;
     try {
       st = await fs.lstat(absPath); // a symlink isn't followed: /tmp is shared with other users
@@ -88,6 +125,14 @@ export class Pipeline {
     // A file a page shows has to sit at its own path, even when it repeats another file.
     const inPage = isNew && (await this.pages.has(absPath));
     if (isNew && !inPage && !(await this.isTold(absPath))) return NOT_TOLD;
+    // `artifacts forget` may have run in another process since the index was cached. Checked again
+    // before anything is written for this file; a 304 when nothing changed.
+    if (!force) {
+      await this.refresh();
+      if (await this.forgotten(absPath)) return FORGOTTEN;
+      // expired meanwhile: now it is a new file, with the checks a new file gets
+      if (prev && !this.index.items[absPath]) return this.process(absPath, { sinceMs, force });
+    }
 
     const git = await gitInfo(absPath);
     if (git.tracked) return "skip: tracked by git";
@@ -110,11 +155,14 @@ export class Pipeline {
     const versionId = await put(s3, bucket, key, absPath, st.size, CONTENT_TYPES[kind.ext], sha);
     log(`uploaded ${absPath}`);
     // Record the new version right away; the description below can take minutes.
-    await this.save(absPath, (e) => Object.assign(e, {
-      key, path: absPath, machine, name: path.basename(absPath), type: kind.type, ext: kind.ext,
-      size: st.size, mtime, uploaded: new Date().toISOString(), sha256: sha, versionId,
-      versions: (e.versions ?? 0) + 1, project: git.project, branch: git.branch, note: e.note ?? "",
-    }));
+    await this.save(absPath, (e, doc) => {
+      if (force && doc.forgotten) delete doc.forgotten[absPath]; // an explicit upload takes it back
+      Object.assign(e, {
+        key, path: absPath, machine, name: path.basename(absPath), type: kind.type, ext: kind.ext,
+        size: st.size, mtime, uploaded: new Date().toISOString(), sha256: sha, versionId,
+        versions: (e.versions ?? 0) + 1, project: git.project, branch: git.branch, note: e.note ?? "",
+      });
+    });
 
     const errors = [];
     let preview = null;
@@ -166,12 +214,12 @@ export class Pipeline {
     return "uploaded";
   }
 
-  /** Change one entry in this machine's index (created when missing). */
+  /** Change one entry in this machine's index (created when missing). change(entry, doc). */
   async save(absPath, change) {
-    this.index = await updateIndex(this.ctx.s3, this.ctx.bucket, this.ctx.machine, async (doc) => {
+    this.#cache(await updateIndex(this.ctx.s3, this.ctx.bucket, this.ctx.machine, async (doc) => {
       const e = doc.items[absPath] ?? {};
-      await change(e);
+      await change(e, doc);
       doc.items[absPath] = e;
-    });
+    }));
   }
 }

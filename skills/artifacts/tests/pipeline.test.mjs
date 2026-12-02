@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { Pipeline } from "../lib/pipeline.mjs";
+import { FORGOTTEN, Pipeline } from "../lib/pipeline.mjs";
 import { NOT_TOLD } from "../lib/told.mjs";
 
 function fakeS3() {
@@ -23,6 +23,8 @@ function fakeS3() {
         objects.set(Key, { etag, body: typeof Body === "string" ? Body : "" });
         return { ETag: etag, VersionId: `v${n}` };
       }
+      if (cmd.constructor.name === "ListObjectVersionsCommand") return {};
+      if (cmd.constructor.name === "DeleteObjectsCommand") return {};
       throw new Error(`unexpected ${cmd.constructor.name}`);
     },
   };
@@ -113,6 +115,41 @@ test("process: files an archived page refers to are let in, copies included", as
     assert.match(await pipeline.process(dl), /^skip: outside the roots/);
     assert.match(await pipeline.process(outside), /^skip: outside the roots/);
     await fs.rm(outside);
+  } finally {
+    process.env.HOME = home;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("process: a forgotten file stays out, even told or shown by a page, until an explicit upload", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-pipeline-"));
+  const home = process.env.HOME;
+  process.env.HOME = dir;
+  try {
+    const told = { refresh: async () => {}, has: () => true };
+    const bedrock = { send: async () => { throw new Error("no model in tests"); } };
+    const s3 = fakeS3();
+    const ctx = { s3, bedrock, bucket: "b", machine: "m", model: "x", region: "us-east-1", roots: [{ path: dir }], told, log: () => {} };
+    const pipeline = new Pipeline(ctx);
+    const doc = path.join(dir, "ref", "guide.md");
+    await fs.mkdir(path.dirname(doc));
+    await fs.writeFile(doc, "# downloaded");
+    assert.equal(await pipeline.process(doc), "uploaded");
+
+    // forgotten by another process (the CLI) while this one (the watcher) has the index cached
+    const cli = new Pipeline(ctx);
+    assert.equal((await cli.forget([doc])).removed, 1);
+    // touched (same content) or changed: neither brings it back
+    const later = new Date(Date.now() + 5000);
+    await fs.utimes(doc, later, later);
+    assert.equal(await pipeline.process(doc), FORGOTTEN);
+    assert.equal((await pipeline.entries())[doc], undefined);
+    await fs.writeFile(doc, "# downloaded, changed");
+    assert.equal(await new Pipeline(ctx).process(doc), FORGOTTEN);
+
+    assert.equal(await pipeline.process(doc, { force: true }), "uploaded");
+    assert.equal(await pipeline.forgotten(doc), false);
+    assert.ok((await pipeline.entries())[doc]);
   } finally {
     process.env.HOME = home;
     await fs.rm(dir, { recursive: true, force: true });

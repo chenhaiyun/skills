@@ -355,6 +355,14 @@ async function cmdWatch() {
   told.maxAgeMs = Math.max(told.maxAgeMs, Math.min(Date.now() - lastUpload, Date.now() - sinceMs) + 3600e3);
   log(`artifacts watcher on ${cfg.machine}, archiving files modified since ${cfg.since}`);
   await runWatcher({ pipeline, roots: cfg.roots, sinceMs, log });
+  // Versions past the retention go now and then once a day. A failed run is retried the next day.
+  const { KEEP_DAYS } = await import("../lib/purge.mjs");
+  const expire = () => pipeline.expire().then(
+    (r) => log(`expiry: ${r.deleted} version(s) older than ${KEEP_DAYS} days deleted, ${r.removed} entr${r.removed === 1 ? "y" : "ies"} removed`),
+    (e) => log(`expiry failed: ${e.message}`),
+  );
+  await expire();
+  setInterval(expire, 86400e3);
 }
 
 async function cmdStatus() {
@@ -368,6 +376,7 @@ async function cmdStatus() {
     if (!lingering()) state += "（linger 没开，退出登录后会停：sudo loginctl enable-linger " + os.userInfo().username + "）";
   }
   const { pipeline, out } = await session();
+  const { KEEP_DAYS } = await import("../lib/purge.mjs");
   const items = Object.values(await pipeline.entries());
   const withErrors = items.filter((e) => e.errors?.length);
   console.log(`机器名：${cfg.machine}
@@ -375,7 +384,8 @@ async function cmdStatus() {
 网站地址：${out.Url ?? "（web function 未部署）"}
 本机已归档：${items.length} 个文件${withErrors.length ? `，其中 ${withErrors.length} 个有派生步骤失败（网页上能看到原因）` : ""}
 监控目录：${cfg.roots.map((r) => r.path).join("，")}
-从这个时间开始收：${cfg.since}`);
+从这个时间开始收：${cfg.since}
+保留期：每个版本归档满 ${KEEP_DAYS} 天自动删除`);
 }
 
 async function cmdBackfill(args) {
@@ -400,6 +410,7 @@ async function cmdBackfill(args) {
     // process() archives only our own regular files, so only those count here (/tmp is shared)
     const st = await fs.promises.lstat(f.path).catch(() => null);
     if (!st?.isFile() || (process.getuid && st.uid !== process.getuid())) return QUIET;
+    if (await pipeline.forgotten(f.path)) return "用 forget 删掉过的";
     const inPage = !prev && (await pipeline.pages.has(f.path));
     if (!prev && !inPage && !told.has(f.path)) return NOT_TOLD;
     const git = await gitInfo(f.path);
@@ -471,6 +482,15 @@ async function cmdUpload(files) {
   }
 }
 
+async function cmdForget(files) {
+  if (!files.length) die("usage: artifacts forget <file>...");
+  const abs = files.map((f) => path.resolve(f));
+  for (const p of abs) if (fs.statSync(p, { throwIfNoEntry: false })?.isDirectory()) die(`${p} is a folder; pass its files, e.g. artifacts forget ${p}/*`);
+  const { pipeline } = await session();
+  const { removed, deleted } = await pipeline.forget(abs);
+  console.log(`已从归档删除 ${removed} 个文件（共 ${deleted} 个版本），以后不再收这 ${abs.length} 个路径；要收回来用 artifacts upload。`);
+}
+
 async function cmdNote(args) {
   const [file, ...words] = args;
   if (!file || !words.length) die('usage: artifacts note <file> "说明"');
@@ -518,6 +538,7 @@ const HELP = `artifacts: archive agent artifacts to S3, then search and preview 
   artifacts status
   artifacts backfill [--days 30] [--yes]
   artifacts upload <file>...
+  artifacts forget <file>...   delete from the archive, and don't archive again
   artifacts note <file> <text>
   artifacts search <words> [--project P] [--machine M] [--type T] [--json]
   artifacts url <file>
@@ -527,7 +548,7 @@ const HELP = `artifacts: archive agent artifacts to S3, then search and preview 
 const [cmd, ...rest] = process.argv.slice(2);
 const commands = {
   deploy: cmdDeploy, install: cmdInstall, uninstall: cmdUninstall, status: cmdStatus, watch: cmdWatch,
-  backfill: cmdBackfill, upload: cmdUpload, note: cmdNote, search: cmdSearch, url: cmdUrl,
+  backfill: cmdBackfill, upload: cmdUpload, forget: cmdForget, note: cmdNote, search: cmdSearch, url: cmdUrl,
 };
 if (!cmd || cmd === "-h" || cmd === "--help" || cmd === "help") {
   console.log(HELP);
