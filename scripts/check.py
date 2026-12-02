@@ -29,6 +29,10 @@ for s in skills:
     rel = s.relative_to(ROOT)
     if fm.get("name") != s.name:
         errors.append(f"{rel}: frontmatter name {fm.get('name')!r} must equal the folder name")
+    for key, value in fm.items():
+        # an unquoted YAML value can't hold ": " or " #"; strict parsers (npx skills, Codex) then skip the skill
+        if value[0] not in "'\"" and (": " in value or " #" in value):
+            errors.append(f"{rel}: frontmatter {key} has ': ' or ' #' unquoted; reword it or quote the value")
     desc = fm.get("description", "")
     if not desc or len(desc) > 1024:
         errors.append(f"{rel}: description must be 1 to 1024 characters (has {len(desc)})")

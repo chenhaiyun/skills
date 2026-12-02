@@ -10,7 +10,7 @@ This repo is MingfeiQ's collection of agent skills, published as Claude Code plu
 
 ## Adding a skill
 
-1. Create `skills/<name>/SKILL.md`. Its frontmatter `name` must equal the folder name, and its `description` says what it does and when to use it, in 1024 characters at most. Use skill-creator to draft and test it.
+1. Create `skills/<name>/SKILL.md`. Its frontmatter `name` must equal the folder name, and its `description` says what it does and when to use it, in 1024 characters at most. Keep `: ` and ` #` out of an unquoted value: strict YAML parsers (`npx skills`, Codex) skip the skill, while Claude Code still loads it. Use skill-creator to draft and test it.
 2. Add a plugin entry for it to `.claude-plugin/marketplace.json`: `"name": "<name>"`, `"source": "./skills/<name>"`, `"skills": ["./"]`, `"strict": false`.
 3. Add the skill to the table in `README.md`.
 4. Put tests in `<skill>/tests/` when the skill has scripts; `scripts/check.py` runs them.
