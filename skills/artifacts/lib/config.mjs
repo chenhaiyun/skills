@@ -12,10 +12,18 @@ export const RUNTIME_DIR = path.join(HOME, ".local", "share", "artifacts");
 export function defaultRoots(home = HOME) {
   return [
     { path: path.join(home, ".t3", "worktrees") },
+    { path: path.join(home, ".t3", "scratch") }, // T3 threads started without a project work here
     { path: path.join(home, ".codex", "worktrees") },
     { path: home, depth: 0 },
     { path: "/tmp" }, // literal: os.tmpdir() is /var/folders/… on macOS, agents write to /tmp
   ];
+}
+
+/** The roots an install writes: the ones it had, then default roots added since, then extra. */
+export function installRoots(prev = [], extra = [], home = HOME) {
+  const roots = [...prev];
+  for (const r of [...defaultRoots(home), ...extra]) if (!roots.some((x) => x.path === r.path)) roots.push(r);
+  return roots;
 }
 
 export function readConfig() {

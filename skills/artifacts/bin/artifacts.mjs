@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { CONFIG_PATH, HOME, RUNTIME_DIR, defaultRoots, loadConfig, readConfig, writeConfig } from "../lib/config.mjs";
+import { CONFIG_PATH, HOME, RUNTIME_DIR, installRoots, loadConfig, readConfig, writeConfig } from "../lib/config.mjs";
 import { classify, fileKey, machineName, notMadeHere, viewUrl, walk } from "../lib/rules.mjs";
 
 const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -298,8 +298,7 @@ async function cmdInstall(args) {
   const stack = values.stack ?? prev.stack ?? "artifacts";
   const machine = machineName(values.machine ?? prev.machine ?? os.hostname().split(".")[0]);
   const extra = (values.root ?? []).map((r) => ({ path: path.resolve(r.replace(/^~(?=\/|$)/, HOME)) }));
-  const roots = [...(prev.roots ?? defaultRoots())];
-  for (const r of extra) if (!roots.some((x) => x.path === r.path)) roots.push(r);
+  const roots = installRoots(prev.roots, extra);
 
   const out = await checkAccess(region, stack, machine);
   writeConfig({ ...prev, stack, region, machine, roots, since: prev.since ?? new Date().toISOString() });
