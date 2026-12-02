@@ -354,7 +354,7 @@ async function cmdWatch() {
   const sinceMs = Date.parse(cfg.since);
   told.maxAgeMs = Math.max(told.maxAgeMs, Math.min(Date.now() - lastUpload, Date.now() - sinceMs) + 3600e3);
   log(`artifacts watcher on ${cfg.machine}, archiving files modified since ${cfg.since}`);
-  await runWatcher({ pipeline, told, roots: cfg.roots, sinceMs, log });
+  await runWatcher({ pipeline, roots: cfg.roots, sinceMs, log });
 }
 
 async function cmdStatus() {
@@ -392,30 +392,35 @@ async function cmdBackfill(args) {
   const skipped = {};
   const skip = (k) => { skipped[k] = (skipped[k] ?? 0) + 1; };
   await told.refresh({ force: true });
-  for (const root of cfg.roots) {
-    for await (const f of walk(root, sinceMs)) {
-      const prev = known[f.path];
-      if (prev && prev.size === f.stats.size && prev.mtime === new Date(f.stats.mtimeMs).toISOString()) continue;
-      // the same checks, in the same order, as pipeline.process
-      if (!prev && !told.has(f.path)) {
-        skip("agent 没跟用户提过的");
-        continue;
-      }
-      const git = await gitInfo(f.path);
-      if (git.tracked) continue;
-      const why = await notMadeHere(f.path, classify(f.path).type, { inRepo: Boolean(git.repo), roots: cfg.roots });
-      if (why) {
-        skip(why.startsWith("saved") ? "抓下来的网页" : "项目副本里的文件");
-        continue;
-      }
-      const sha = await sha256(f.path);
-      if (!prev && shas.has(sha)) {
-        skip("内容和别的文件重复");
-        continue;
-      }
-      shas.add(sha);
-      todo.push(f);
+  const files = [];
+  for (const root of cfg.roots) for await (const f of walk(root, sinceMs)) files.push(f);
+  // Pages first: a file a page to be archived refers to is let in like one an archived page refers to.
+  const isPage = (f) => ["html", "md"].includes(classify(f.path).type);
+  files.sort((a, b) => isPage(b) - isPage(a));
+  for (const f of files) {
+    const prev = known[f.path];
+    if (prev && prev.size === f.stats.size && prev.mtime === new Date(f.stats.mtimeMs).toISOString()) continue;
+    // the same checks, in the same order, as pipeline.process
+    const inPage = !prev && (await pipeline.pages.has(f.path));
+    if (!prev && !inPage && !told.has(f.path)) {
+      skip("agent 没跟用户提过的");
+      continue;
     }
+    const git = await gitInfo(f.path);
+    if (git.tracked) continue;
+    const why = await notMadeHere(f.path, classify(f.path).type, { inRepo: Boolean(git.repo), roots: cfg.roots });
+    if (why) {
+      skip(why.startsWith("saved") ? "抓下来的网页" : "项目副本里的文件");
+      continue;
+    }
+    const sha = await sha256(f.path);
+    if (!prev && !inPage && shas.has(sha)) {
+      skip("内容和别的文件重复");
+      continue;
+    }
+    shas.add(sha);
+    pipeline.pages.add(f.path, classify(f.path).type);
+    todo.push(f);
   }
   const byType = {};
   let bytes = 0;

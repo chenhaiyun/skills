@@ -63,3 +63,45 @@ test("process: new files must be told, archived ones keep their versions, copies
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("process: files an archived page refers to are let in, copies included", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-pipeline-"));
+  const home = process.env.HOME;
+  process.env.HOME = dir;
+  try {
+    const toldPaths = new Set();
+    const told = { refresh: async () => {}, has: (p) => toldPaths.has(p) };
+    const bedrock = { send: async () => { throw new Error("no model in tests"); } };
+    const pipeline = new Pipeline({ s3: fakeS3(), bedrock, bucket: "b", machine: "m", model: "x", region: "us-east-1", roots: [{ path: dir }], told, log: () => {} });
+    const shot = path.join(dir, "shots", "a.png");
+    const page = path.join(dir, "report", "index.html");
+    const copy = path.join(dir, "report", "img", "a.png");
+    const other = path.join(dir, "report", "img", "b.png");
+    await fs.mkdir(path.dirname(shot), { recursive: true });
+    await fs.mkdir(path.dirname(copy), { recursive: true });
+    await fs.writeFile(shot, "png-a");
+    await fs.copyFile(shot, copy);
+    await fs.writeFile(other, "png-b");
+    await fs.writeFile(page, '<img src="img/a.png"><a href="img/b.png">b</a>');
+    toldPaths.add(shot);
+    assert.equal(await pipeline.process(shot), "uploaded");
+
+    // the page isn't archived yet: its images are not told
+    assert.equal(await pipeline.process(copy), NOT_TOLD);
+    toldPaths.add(page);
+    assert.equal(await pipeline.process(page), "uploaded");
+    // now archived: the copy it shows goes in at its own path, the image it only links to stays out
+    assert.equal(await pipeline.process(copy), "uploaded");
+    assert.equal(await pipeline.process(other), NOT_TOLD);
+    assert.equal(await pipeline.isTold(other), false);
+
+    // a new version of the page that shows b.png lets b.png in too
+    await fs.writeFile(page, '<img src="img/a.png"><img src="img/b.png?v=2">');
+    assert.equal(await pipeline.process(page), "uploaded");
+    assert.equal(await pipeline.isTold(other), true);
+    assert.equal(await pipeline.process(other), "uploaded");
+  } finally {
+    process.env.HOME = home;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

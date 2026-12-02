@@ -95,10 +95,12 @@ test("runWatcher retries a file not told yet once it is told", async () => {
     const file = path.join(dir, "report.html");
     await fs.writeFile(file, "<h1>");
     const toldPaths = new Set();
-    const told = { refresh: async () => {}, has: (p) => toldPaths.has(p) };
     const calls = [];
-    const pipeline = { process: async (p) => (calls.push(p), toldPaths.has(p) ? "uploaded" : NOT_TOLD) };
-    const stop = await runWatcher({ pipeline, told, roots: [{ path: dir }], sinceMs: 0, log: () => {}, retryEveryMs: 50 });
+    const pipeline = {
+      process: async (p) => (calls.push(p), toldPaths.has(p) ? "uploaded" : NOT_TOLD),
+      isTold: async (p) => toldPaths.has(p),
+    };
+    const stop = await runWatcher({ pipeline, roots: [{ path: dir }], sinceMs: 0, log: () => {}, retryEveryMs: 50 });
     await until(() => calls.length >= 1);
     await new Promise((r) => setTimeout(r, 200));
     assert.equal(calls.length, 1); // not told: not retried
