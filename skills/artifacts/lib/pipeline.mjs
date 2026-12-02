@@ -9,7 +9,7 @@ import { findContext } from "./context.mjs";
 import { describe, excerpt } from "./describe.mjs";
 import { gitInfo } from "./git.mjs";
 import { officeToPdf } from "./media.mjs";
-import { CONTENT_TYPES, MAX_SIZE, classify, fileKey, notMadeHere, previewKey } from "./rules.mjs";
+import { CONTENT_TYPES, MAX_SIZE, classify, fileKey, inRoots, notMadeHere, previewKey } from "./rules.mjs";
 import { readIndex, updateIndex } from "./index-store.mjs";
 import { PageRefs } from "./refs.mjs";
 import { NOT_TOLD } from "./told.mjs";
@@ -65,6 +65,8 @@ export class Pipeline {
     const { s3, bucket, machine, log } = this.ctx;
     const kind = classify(absPath);
     if (!kind) return "skip: not an artifact type";
+    // The directory rules, here too: files a page refers to come straight from the page, not from walk().
+    if (!force && !inRoots(absPath, this.ctx.roots)) return "skip: outside the roots or in an ignored folder";
     let st;
     try {
       st = await fs.lstat(absPath); // a symlink isn't followed: /tmp is shared with other users

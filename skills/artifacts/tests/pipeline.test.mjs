@@ -100,6 +100,19 @@ test("process: files an archived page refers to are let in, copies included", as
     assert.equal(await pipeline.process(page), "uploaded");
     assert.equal(await pipeline.isTold(other), true);
     assert.equal(await pipeline.process(other), "uploaded");
+
+    // a page's refs still obey the folder rules and the roots
+    const dl = path.join(dir, "report", ".ref", "dl.png");
+    const outside = path.join(path.dirname(dir), `${path.basename(dir)}-outside.png`);
+    await fs.mkdir(path.dirname(dl));
+    await fs.writeFile(dl, "dl");
+    await fs.writeFile(outside, "out");
+    await fs.writeFile(page, `<img src="img/a.png"><img src=".ref/dl.png"><img src="../../${path.basename(outside)}">`);
+    assert.equal(await pipeline.process(page), "uploaded");
+    assert.equal(await pipeline.isTold(dl), true);
+    assert.match(await pipeline.process(dl), /^skip: outside the roots/);
+    assert.match(await pipeline.process(outside), /^skip: outside the roots/);
+    await fs.rm(outside);
   } finally {
     process.env.HOME = home;
     await fs.rm(dir, { recursive: true, force: true });

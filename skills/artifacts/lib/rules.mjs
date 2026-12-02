@@ -35,6 +35,19 @@ export function isIgnoredDirName(name) {
   return name.startsWith(".") || IGNORED_DIRS.has(name) || name === CLAUDE_TMP;
 }
 
+/**
+ * Whether absPath is one walk(root) could yield: under a root, within its depth, with no ignored directory
+ * between. The watcher only sees such files; a page can refer to any file, `.ref/` and `../../` included.
+ */
+export function inRoots(absPath, roots) {
+  return roots.some((r) => {
+    const rel = path.relative(r.path, absPath);
+    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return false;
+    const dirs = rel.split(path.sep).slice(0, -1);
+    return (r.depth === undefined || dirs.length <= r.depth) && !dirs.some(isIgnoredDirName);
+  });
+}
+
 // A directory holding one of these, outside any git repository, is a copied or unpacked source tree
 // (a repo extracted into /tmp, say). Its hundreds of docs and images are inputs, not something an agent made.
 // SKILL.md marks a skill folder copied out to review or test it, logos and example decks included.
