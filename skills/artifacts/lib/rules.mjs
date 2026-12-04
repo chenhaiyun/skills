@@ -182,12 +182,12 @@ export function sniff(head) {
 
 // Credentials with a recognisable shape. A file holding one is kept out of the archive (S3, the model that
 // describes it, the search page): an agent may name a file it wrote a key into, or a config it printed.
-// Matches with EXAMPLE in them are the placeholders AWS documents (AKIAIOSFODNN7EXAMPLE), and a PEM header
-// counts only with key material after it.
+// AWS's two documented placeholders don't count, and a PEM header counts when key material follows it,
+// after any RFC 1421 header lines (Proc-Type, DEK-Info), blank lines or markup.
 const SECRETS = [
   ["AWS access key", /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g],
   ["AWS secret key", /aws_secret_access_key\s*[=:]\s*["']?[A-Za-z0-9/+=]{40}\b/gi],
-  ["private key", /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----\s*[A-Za-z0-9+/=]{40}/g],
+  ["private key", /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----(?:\s|[A-Za-z-]{1,40}:[^\n]{0,200}\n|<[^<>\n]{0,200}>){0,20}[A-Za-z0-9+/=]{40}/g],
   ["GitHub token", /\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50,})\b/g],
   ["Slack token", /\bxox[abprs]-[A-Za-z0-9-]{10,}/g],
   ["Anthropic API key", /\bsk-ant-[A-Za-z0-9_-]{20,}/g],
@@ -198,7 +198,9 @@ const SECRET_SCAN_EXTS = new Set(["md", "markdown", "html", "htm", "svg"]);
 const CHUNK = 1024 * 1024;
 const OVERLAP = 512; // longer than any pattern above, so a key across two chunks is still seen
 
-const secretIn = (text) => SECRETS.find(([, re]) => [...text.matchAll(re)].some((m) => !/EXAMPLE/i.test(m[0])))?.[0] ?? null;
+const DOC_PLACEHOLDERS = ["AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"];
+const secretIn = (text) =>
+  SECRETS.find(([, re]) => [...text.matchAll(re)].some((m) => !DOC_PLACEHOLDERS.some((d) => m[0].includes(d))))?.[0] ?? null;
 
 /** The kind of credential a text artifact holds ("AWS access key", ...), or null. Binary types aren't read. */
 export async function holdsSecret(absPath, ext) {

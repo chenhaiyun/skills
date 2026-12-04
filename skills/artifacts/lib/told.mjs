@@ -86,7 +86,7 @@ export class Told {
     mtimeOf = (p) => fs.lstatSync(p, { throwIfNoEntry: false })?.mtimeMs } = {}) {
     Object.assign(this, { home, maxAgeMs, now, minRefreshMs, log, mtimeOf });
     this.paths = new Map(); // abs path -> {t: ms last told, since: start of the session that told it, wrote}
-    this.userNamed = new Map(); // abs path -> ms the user's own message first named it
+    this.userNamed = new Map(); // abs path -> {t: ms the user's own message first named it, file: its session log}
     this.logs = new Map(); // session file -> {offset, cwd}
     this.lastRefresh = -Infinity;
     this.refreshing = null;
@@ -108,8 +108,7 @@ export class Told {
       if (!e || e.t < cutoff) return false;
       if (e.wrote && p === absPath) return true;
       mtime ??= this.mtimeOf(absPath) ?? -Infinity;
-      const asked = Math.max(this.userNamed.get(absPath) ?? -Infinity, this.userNamed.get(p) ?? -Infinity);
-      return mtime >= e.since - SLACK_MS && mtime > asked;
+      return mtime >= e.since - SLACK_MS && mtime > this.#asked(absPath);
     };
     return told(absPath) || (![path.parse(dir).root, this.home, os.tmpdir(), "/tmp"].includes(dir) && told(dir));
   }
@@ -131,13 +130,24 @@ export class Told {
     const live = new Set(files.map((f) => f.file));
     for (const f of this.logs.keys()) if (!live.has(f)) this.logs.delete(f);
     for (const [p, e] of this.paths) if (e.t < cutoff) this.paths.delete(p);
-    for (const [p, t] of this.userNamed) if (t < cutoff) this.userNamed.delete(p);
+    // kept while the log that holds the user's words is read, not on a clock of their own: a path the user
+    // pointed at days ago in a session still open stays theirs
+    for (const [p, u] of this.userNamed) if (!live.has(u.file)) this.userNamed.delete(p);
     for (const f of files) {
       try {
         await this.#read(f);
       } catch (e) {
         this.log(`reading ${f.file}: ${e.message}`); // one unreadable log mustn't stop the rest
       }
+    }
+  }
+
+  /** When the user's own words last named absPath or any folder above it (-Infinity if never). */
+  #asked(absPath) {
+    let latest = -Infinity;
+    for (let p = absPath; ; p = path.dirname(p)) {
+      latest = Math.max(latest, this.userNamed.get(p)?.t ?? -Infinity);
+      if (path.dirname(p) === p) return latest;
     }
   }
 
@@ -165,7 +175,7 @@ export class Told {
           rest = chunk;
           continue;
         }
-        for (const line of chunk.toString("utf8", 0, end).split("\n")) this.#line(line, agent, state);
+        for (const line of chunk.toString("utf8", 0, end).split("\n")) this.#line(line, agent, state, file);
         state.offset += end + 1;
         rest = chunk.subarray(end + 1);
       }
@@ -176,7 +186,7 @@ export class Told {
   }
 
   /** A message the user typed: the paths it names are the user's. True when the line was one. */
-  #user(line, agent, state) {
+  #user(line, agent, state, file) {
     const o = parse(line);
     const t = Date.parse(o?.timestamp ?? "");
     if (!o || Number.isNaN(t)) return false;
@@ -194,7 +204,11 @@ export class Told {
     const cwd = agent === "codex" ? state.cwd : o.cwd;
     for (const text of texts) {
       if (typeof text !== "string") continue;
-      for (const p of pathsIn(text, cwd, this.home)) if (!(this.userNamed.get(p) <= t)) this.userNamed.set(p, t);
+      for (const p of pathsIn(text, cwd, this.home)) {
+        const u = this.userNamed.get(p);
+        if (!u) this.userNamed.set(p, { t, file });
+        else if (t > u.t) Object.assign(u, { t, file }); // the latest time the user named it decides
+      }
     }
     return true;
   }
@@ -207,12 +221,12 @@ export class Told {
     }
   }
 
-  #line(line, agent, state) {
+  #line(line, agent, state, file) {
     if (state.start == null) { // the session's first line with a time, whatever it is: when the session started
       const t0 = Date.parse(parse(line)?.timestamp ?? "");
       if (!Number.isNaN(t0)) state.start = t0;
     }
-    if (!line.includes('"tool_result"') && line.includes('"user"') && this.#user(line, agent, state)) return;
+    if (line.includes('"user"') && this.#user(line, agent, state, file)) return; // decided on the parsed line
     if (!line.includes('"assistant"') && !line.includes("_call") && !line.includes('"session_meta"') && !line.includes('"turn_context"')) return;
     const o = parse(line);
     if (!o) return;

@@ -158,3 +158,26 @@ test("Told: in a long session, a file the user's own message pointed at stays th
     await fs.rm(home, { recursive: true, force: true });
   }
 });
+
+test("Told: a folder the user named covers what's below it, and their words outlive maxAgeMs while the log is read", async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), ".told-test-"));
+  try {
+    const now = Date.now();
+    const log = path.join(home, ".claude/projects/-work-demo/open.jsonl");
+    await fs.mkdir(path.dirname(log), { recursive: true });
+    await fs.writeFile(log, jsonl([
+      { type: "user", timestamp: ts(now - 10 * 86400e3), message: { role: "user", content: "开始" } }, // open 10 days
+      { type: "user", timestamp: ts(now - 5 * 86400e3), message: { role: "user", content: "扫描件都在 /tmp/scans/ 下" } },
+      // a line holding both the user's text and a tool result still counts for the text
+      { type: "user", timestamp: ts(now - 3 * 86400e3), message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "ok" }, { type: "text", text: "还有 /tmp/old/notes.pdf" }] } },
+      say("整理好了：/tmp/scans/2026/a.pdf 和 /tmp/old/notes.pdf", now - 60e3),
+    ]));
+    // after the session started, before the user's words: theirs, though named five days ago (past maxAgeMs)
+    const mtimes = { "/tmp/scans/2026/a.pdf": now - 6 * 86400e3, "/tmp/old/notes.pdf": now - 4 * 86400e3 };
+    const told = new Told({ home, mtimeOf: (p) => mtimes[p] });
+    await told.refresh();
+    for (const p of Object.keys(mtimes)) assert.ok(!told.has(p), p);
+  } finally {
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});

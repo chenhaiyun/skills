@@ -188,6 +188,8 @@ test("holdsSecret: text artifacts with a credential in them, by kind; binaries a
       "e.md": [null, "AKIA is how AWS key ids start; sk-ant- is an Anthropic prefix."],
       "f.md": [null, "the docs' example: " + "AKIA" + "IOSFODNN7EXAMPLE, and a placeholder -----BEGIN " + "PRIVATE KEY-----\n(PEM 格式私钥内容)"],
       "g.md": ["GitHub token", "x".repeat(1024 * 1024 - 20) + " ghp_" + "b".repeat(36)], // across the first chunk's end
+      "h.md": ["private key", "-----BEGIN " + "RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0A1B\n\n" + "MIIEowIBAAKCAQEA1x2y3z4w5v6u7t8s9r0q1p2o3n4m5l6k7j8i9h"],
+      "i.md": ["AWS access key", "AKIA" + "QX7EXAMPLEZ2R9KM"], // has EXAMPLE in it, but isn't AWS's documented one
     };
     for (const [name, [want, text]] of Object.entries(cases)) {
       await fs.writeFile(path.join(dir, name), text);
