@@ -123,3 +123,38 @@ test("Told: a file a reply only names counts when it changed after its session s
     await fs.rm(home, { recursive: true, force: true });
   }
 });
+
+test("Told: in a long session, a file the user's own message pointed at stays theirs", async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), ".told-test-"));
+  try {
+    const now = Date.now();
+    const log = path.join(home, ".claude/projects/-work-demo/long.jsonl");
+    await fs.mkdir(path.dirname(log), { recursive: true });
+    await fs.writeFile(log, jsonl([
+      { type: "user", timestamp: ts(now - 3 * 86400e3), message: { role: "user", content: "开始" } }, // open for 3 days
+      { type: "user", timestamp: ts(now - 3600e3), message: { role: "user", content: [{ type: "text", text: "帮我看下 /tmp/dl/statement.pdf，改好放 /tmp/dl/fixed.pdf" }] } },
+      // a tool result quoting a path is not the user's words
+      { type: "user", timestamp: ts(now - 3500e3), message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "/tmp/dl/out.pdf" }] } },
+      say("看过了 /tmp/dl/statement.pdf。新版在 /tmp/dl/fixed.pdf，另附 /tmp/dl/out.pdf", now - 60e3),
+    ]));
+    const cxlog = path.join(home, ".codex/sessions/2026/12/01/rollout-2026-12-01T00-00-00-y.jsonl");
+    await fs.mkdir(path.dirname(cxlog), { recursive: true });
+    await fs.writeFile(cxlog, jsonl([
+      cx("session_meta", { id: "y", cwd: "/work/cx" }, now - 2 * 86400e3),
+      cx("response_item", { type: "message", role: "user", content: [{ type: "input_text", text: "读一下 /tmp/cx/scan.png" }] }, now - 1800e3),
+      cx("response_item", { type: "message", role: "assistant", content: [{ type: "output_text", text: "/tmp/cx/scan.png 读完了" }] }, now - 60e3),
+    ]));
+    const mtimes = {
+      "/tmp/dl/statement.pdf": now - 2 * 3600e3, // downloaded mid-session, before the user asked
+      "/tmp/dl/fixed.pdf": now - 120e3, // named by the user too, but made after they asked
+      "/tmp/dl/out.pdf": now - 90e3,
+      "/tmp/cx/scan.png": now - 7200e3,
+    };
+    const told = new Told({ home, mtimeOf: (p) => mtimes[p] });
+    await told.refresh();
+    for (const p of ["/tmp/dl/fixed.pdf", "/tmp/dl/out.pdf"]) assert.ok(told.has(p), p);
+    for (const p of ["/tmp/dl/statement.pdf", "/tmp/cx/scan.png"]) assert.ok(!told.has(p), p);
+  } finally {
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});

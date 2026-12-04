@@ -180,21 +180,25 @@ export function sniff(head) {
   return null;
 }
 
-// What sniff() must find for each type; md, html and svg are text and aren't checked.
 // Credentials with a recognisable shape. A file holding one is kept out of the archive (S3, the model that
 // describes it, the search page): an agent may name a file it wrote a key into, or a config it printed.
+// Matches with EXAMPLE in them are the placeholders AWS documents (AKIAIOSFODNN7EXAMPLE), and a PEM header
+// counts only with key material after it.
 const SECRETS = [
-  ["AWS access key", /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
-  ["AWS secret key", /aws_secret_access_key\s*[=:]\s*["']?[A-Za-z0-9/+=]{40}\b/i],
-  ["private key", /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----/],
-  ["GitHub token", /\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50,})\b/],
-  ["Slack token", /\bxox[abprs]-[A-Za-z0-9-]{10,}/],
-  ["Anthropic API key", /\bsk-ant-[A-Za-z0-9_-]{20,}/],
-  ["OpenAI API key", /\bsk-(?:proj-)?[A-Za-z0-9_-]{40,}/],
-  ["Google API key", /\bAIza[0-9A-Za-z_-]{35}\b/],
+  ["AWS access key", /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g],
+  ["AWS secret key", /aws_secret_access_key\s*[=:]\s*["']?[A-Za-z0-9/+=]{40}\b/gi],
+  ["private key", /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----\s*[A-Za-z0-9+/=]{40}/g],
+  ["GitHub token", /\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50,})\b/g],
+  ["Slack token", /\bxox[abprs]-[A-Za-z0-9-]{10,}/g],
+  ["Anthropic API key", /\bsk-ant-[A-Za-z0-9_-]{20,}/g],
+  ["OpenAI API key", /\bsk-(?:proj-)?[A-Za-z0-9_-]{40,}/g],
+  ["Google API key", /\bAIza[0-9A-Za-z_-]{35}\b/g],
 ];
 const SECRET_SCAN_EXTS = new Set(["md", "markdown", "html", "htm", "svg"]);
-const SECRET_SCAN_MAX = 20 * 1024 * 1024;
+const CHUNK = 1024 * 1024;
+const OVERLAP = 512; // longer than any pattern above, so a key across two chunks is still seen
+
+const secretIn = (text) => SECRETS.find(([, re]) => [...text.matchAll(re)].some((m) => !/EXAMPLE/i.test(m[0])))?.[0] ?? null;
 
 /** The kind of credential a text artifact holds ("AWS access key", ...), or null. Binary types aren't read. */
 export async function holdsSecret(absPath, ext) {
@@ -207,14 +211,23 @@ export async function holdsSecret(absPath, ext) {
     throw e;
   }
   try {
-    const { buffer, bytesRead } = await fh.read(Buffer.alloc(SECRET_SCAN_MAX), 0, SECRET_SCAN_MAX, 0);
-    const text = buffer.toString("utf8", 0, bytesRead);
-    return SECRETS.find(([, re]) => re.test(text))?.[0] ?? null;
+    const buf = Buffer.alloc(CHUNK);
+    let tail = "";
+    for (let pos = 0; ; ) { // the whole file, a chunk at a time; latin1 keeps byte boundaries safe for ASCII patterns
+      const { bytesRead } = await fh.read(buf, 0, CHUNK, pos);
+      if (!bytesRead) return null;
+      const text = tail + buf.toString("latin1", 0, bytesRead);
+      const found = secretIn(text);
+      if (found) return found;
+      tail = text.slice(-OVERLAP);
+      pos += bytesRead;
+    }
   } finally {
     await fh.close();
   }
 }
 
+// What sniff() must find for each type; md, html and svg are text and aren't checked.
 const REAL = { pdf: ["pdf"], office: ["zip"], image: ["png", "jpeg", "gif", "webp"], video: ["isobmff", "ebml"] };
 
 /** Why a file isn't the kind of file its extension says (a stand-in full of zeros, say), or null. */

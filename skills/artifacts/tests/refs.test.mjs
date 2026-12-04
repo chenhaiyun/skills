@@ -61,8 +61,26 @@ test("PageRefs: a page that can't be read shows nothing, is logged once, and doe
 test("resolveRefs: refs stay inside the page's top folder below /, home or /tmp", () => {
   assert.equal(pageScope("/tmp/proj/docs/a.html", "/home/u"), "/tmp/proj");
   assert.equal(pageScope("/home/u/work/r/a.html", "/home/u"), "/home/u/work");
-  assert.equal(pageScope("/tmp/a.html", "/home/u"), "/tmp");
+  assert.equal(pageScope("/tmp/a.html", "/home/u"), null); // directly in a shared folder: no refs at all
+  assert.equal(pageScope("/home/u/a.html", "/home/u"), null);
   const text = '<img src="../img/a.png"><embed src="../../../home/u/bank.pdf"><img src="../../etc/x.png">';
   assert.deepEqual([...resolveRefs("/tmp/proj/docs/a.html", text, "html")], ["/tmp/proj/img/a.png"]);
-  assert.deepEqual([...resolveRefs("/tmp/a.html", '<embed src="../home/u/x.pdf"><img src="b.png">', "html")], ["/tmp/b.png"]);
+  assert.deepEqual([...resolveRefs("/tmp/a.html", '<embed src="../home/u/x.pdf"><img src="b.png"><img src="other/scan.png">', "html")], []);
+});
+
+test("resolveRefs: a symlink inside the page's folder can't point out of it", async () => {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), ".refs-link-")); // the page's top folder
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), ".refs-private-"));
+  try {
+    await fs.mkdir(path.join(base, "docs"));
+    await fs.writeFile(path.join(base, "a.png"), "x");
+    await fs.writeFile(path.join(outside, "bank.pdf"), "%PDF-1.4");
+    await fs.symlink(outside, path.join(base, "lnk"));
+    const page = path.join(base, "docs", "r.html");
+    const got = [...resolveRefs(page, '<img src="../a.png"><embed src="../lnk/bank.pdf">', "html")];
+    assert.deepEqual(got, [path.join(base, "a.png")]);
+  } finally {
+    await fs.rm(base, { recursive: true, force: true });
+    await fs.rm(outside, { recursive: true, force: true });
+  }
 });

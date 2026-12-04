@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { CONFIG_PATH, HOME, RUNTIME_DIR, installRoots, loadConfig, readConfig, writeConfig } from "../lib/config.mjs";
 import { hasPicture } from "../lib/media.mjs";
-import { classify, fileKey, machineName, notMadeHere, notWhatItSays, viewUrl, walk } from "../lib/rules.mjs";
+import { classify, fileKey, holdsSecret, machineName, notMadeHere, notWhatItSays, viewUrl, walk } from "../lib/rules.mjs";
 
 const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVICE = "artifacts";
@@ -81,6 +81,11 @@ function cfnDeploy(stack, region, params) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), ".artifacts-deploy-"));
   const file = path.join(dir, "parameters.json");
   let r;
+  // Ctrl-C reaches aws and us alike; with a listener Node waits for spawnSync to return, so `finally` still
+  // removes the file (without one it would exit at once and leave it behind)
+  const keep = () => {};
+  process.on("SIGINT", keep);
+  process.on("SIGTERM", keep);
   try {
     fs.writeFileSync(file, JSON.stringify(Object.entries(params).map(([k, v]) => `${k}=${v}`)), { mode: 0o600 });
     r = spawnSync("aws", [
@@ -91,8 +96,11 @@ function cfnDeploy(stack, region, params) {
     ], { stdio: "inherit" });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+    process.off("SIGINT", keep);
+    process.off("SIGTERM", keep);
   }
   if (r.error) die(`aws: ${r.error.message}`);
+  if (r.signal) die(`aws stopped by ${r.signal}; nothing was left in ${os.tmpdir()}`);
   if (r.status !== 0) die(`stack ${stack} failed to deploy; its failed events:
   aws cloudformation describe-stack-events --region ${region} --stack-name ${stack} --query "StackEvents[?contains(ResourceStatus,'FAILED')].[LogicalResourceId,ResourceStatusReason]" --output text`);
 }
@@ -433,6 +441,7 @@ async function cmdBackfill(args) {
     const why = await notMadeHere(f.path, kind.type, { inRepo: Boolean(git.repo), roots: cfg.roots });
     if (why) return why.startsWith("saved") ? "抓下来的网页" : "项目副本里的文件";
     if (await notWhatItSays(f.path, kind)) return "内容和扩展名对不上的";
+    if (await holdsSecret(f.path, kind.ext)) return "像是含有密钥的";
     if (kind.type === "video" && (await hasPicture(f.path).catch(() => true)) === false) return "只有声音的视频";
     const sha = await sha256(f.path);
     if (!prev && !inPage && shas.has(sha)) return "内容和别的文件重复";

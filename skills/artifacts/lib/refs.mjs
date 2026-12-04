@@ -1,6 +1,7 @@
 // Files an archived html or md page shows by relative path (`<img src="img/a.png">`, `![](shots/b.png)`).
 // The site serves a page at its own path, so they show up only if they are archived next to it. Plain links
 // (`<a href>`, `[text](b.md)`) don't count: following them would pull in every doc a README points to.
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -37,22 +38,34 @@ export function refsIn(text, type) {
 
 /**
  * The folder a page's refs must stay in: the first folder below a shared one (the filesystem root, home,
- * /tmp) on the way up from the page, or the page's own folder when that is shared. A page in
- * /tmp/proj/docs may show /tmp/proj/img/a.png; `../../home/u/bank.pdf` from it is not the page's to show.
+ * /tmp) on the way up from the page. A page in /tmp/proj/docs may show /tmp/proj/img/a.png;
+ * `../../home/u/bank.pdf` from it is not the page's to show. A page directly in a shared folder
+ * (/tmp/report.html, ~/a.html) gets none (null): everything around it is someone else's.
  */
 export function pageScope(absPage, home = os.homedir()) {
   const shared = new Set([path.parse(absPage).root, home, os.tmpdir(), "/tmp"].map((p) => path.resolve(p)));
   let dir = path.dirname(absPage);
-  if (shared.has(dir)) return dir;
+  if (shared.has(dir)) return null;
   while (!shared.has(path.dirname(dir)) && path.dirname(dir) !== dir) dir = path.dirname(dir);
   return dir;
 }
+
+// A path with its symlinks resolved, or itself when it doesn't exist (then there's nothing to archive).
+const real = (p) => {
+  try {
+    return fsSync.realpathSync(p);
+  } catch {
+    return p;
+  }
+};
 
 /** The archivable files absPage shows, as absolute paths, inside pageScope(absPage). */
 export function resolveRefs(absPage, text, type) {
   const dir = path.dirname(absPage);
   const scope = pageScope(absPage);
   const out = new Set();
+  if (!scope) return out;
+  const realScope = real(scope);
   for (const r of refsIn(text, type)) {
     let p = r.replace(/[?#].*$/, "");
     try {
@@ -61,7 +74,8 @@ export function resolveRefs(absPage, text, type) {
       continue;
     }
     const abs = p && path.resolve(dir, p);
-    if (abs && classify(abs) && abs.startsWith(scope + path.sep)) out.add(abs);
+    // checked on real paths too, so a symlink inside the folder can't point out of it
+    if (abs && classify(abs) && abs.startsWith(scope + path.sep) && real(abs).startsWith(realScope + path.sep)) out.add(abs);
   }
   return out;
 }

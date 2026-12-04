@@ -181,11 +181,13 @@ test("holdsSecret: text artifacts with a credential in them, by kind; binaries a
   try {
     // built from pieces so this file doesn't look like it holds them
     const cases = {
-      "a.md": ["AWS access key", "key id " + "AKIA" + "IOSFODNN7EXAMPLE"],
-      "b.html": ["private key", "<pre>-----BEGIN " + "OPENSSH PRIVATE KEY-----\nb3Blbg==</pre>"],
+      "a.md": ["AWS access key", "key id " + "AKIA" + "Z7Q3RX5MLV2KD8WN"],
+      "b.html": ["private key", "<pre>-----BEGIN " + "OPENSSH PRIVATE KEY-----\n" + "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB" + "</pre>"],
       "c.svg": ["GitHub token", "<svg><text>" + "ghp_" + "a".repeat(36) + "</text></svg>"],
-      "d.md": ["AWS secret key", "aws_secret_access_key = " + "wJalrXUtnFEMI/K7MDENG/bPxRfiCY" + "EXAMPLEKEY"],
+      "d.md": ["AWS secret key", "aws_secret_access_key = " + "Hq3vZ8mWpL2xN7rT4kD9" + "sB6yF1cJ5gA0eU3oV8iQ"],
       "e.md": [null, "AKIA is how AWS key ids start; sk-ant- is an Anthropic prefix."],
+      "f.md": [null, "the docs' example: " + "AKIA" + "IOSFODNN7EXAMPLE, and a placeholder -----BEGIN " + "PRIVATE KEY-----\n(PEM 格式私钥内容)"],
+      "g.md": ["GitHub token", "x".repeat(1024 * 1024 - 20) + " ghp_" + "b".repeat(36)], // across the first chunk's end
     };
     for (const [name, [want, text]] of Object.entries(cases)) {
       await fs.writeFile(path.join(dir, name), text);

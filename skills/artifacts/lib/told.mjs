@@ -86,6 +86,7 @@ export class Told {
     mtimeOf = (p) => fs.lstatSync(p, { throwIfNoEntry: false })?.mtimeMs } = {}) {
     Object.assign(this, { home, maxAgeMs, now, minRefreshMs, log, mtimeOf });
     this.paths = new Map(); // abs path -> {t: ms last told, since: start of the session that told it, wrote}
+    this.userNamed = new Map(); // abs path -> ms the user's own message first named it
     this.logs = new Map(); // session file -> {offset, cwd}
     this.lastRefresh = -Infinity;
     this.refreshing = null;
@@ -94,7 +95,9 @@ export class Told {
   /**
    * Whether absPath, or the folder it is in, was told. Naming "/tmp" or "~" doesn't tell every file
    * in it: those folders hold everyone's scratch. A path only named (not written by the agent) counts
-   * when the file changed after the session that named it started (SLACK_MS for clock skew).
+   * when the file changed after the session that named it started (SLACK_MS for clock skew), and, when
+   * the user's own message named it first, after that message: a file the user points the agent at
+   * ("帮我看下 /tmp/dl/statement.pdf") is theirs, however long the session has been open.
    */
   has(absPath) {
     const cutoff = this.now() - this.maxAgeMs;
@@ -105,7 +108,8 @@ export class Told {
       if (!e || e.t < cutoff) return false;
       if (e.wrote && p === absPath) return true;
       mtime ??= this.mtimeOf(absPath) ?? -Infinity;
-      return mtime >= e.since - SLACK_MS;
+      const asked = Math.max(this.userNamed.get(absPath) ?? -Infinity, this.userNamed.get(p) ?? -Infinity);
+      return mtime >= e.since - SLACK_MS && mtime > asked;
     };
     return told(absPath) || (![path.parse(dir).root, this.home, os.tmpdir(), "/tmp"].includes(dir) && told(dir));
   }
@@ -127,6 +131,7 @@ export class Told {
     const live = new Set(files.map((f) => f.file));
     for (const f of this.logs.keys()) if (!live.has(f)) this.logs.delete(f);
     for (const [p, e] of this.paths) if (e.t < cutoff) this.paths.delete(p);
+    for (const [p, t] of this.userNamed) if (t < cutoff) this.userNamed.delete(p);
     for (const f of files) {
       try {
         await this.#read(f);
@@ -170,6 +175,30 @@ export class Told {
     }
   }
 
+  /** A message the user typed: the paths it names are the user's. True when the line was one. */
+  #user(line, agent, state) {
+    const o = parse(line);
+    const t = Date.parse(o?.timestamp ?? "");
+    if (!o || Number.isNaN(t)) return false;
+    let texts = null;
+    if (agent === "codex") {
+      const p = o.payload;
+      if (o.type === "response_item" && p?.type === "message" && p.role === "user" && Array.isArray(p.content)) {
+        texts = p.content.filter((b) => b?.type === "input_text").map((b) => b.text);
+      }
+    } else if (o.type === "user" && o.message?.role === "user") {
+      const c = o.message.content;
+      texts = typeof c === "string" ? [c] : Array.isArray(c) ? c.filter((b) => b?.type === "text").map((b) => b.text) : [];
+    }
+    if (!texts) return false;
+    const cwd = agent === "codex" ? state.cwd : o.cwd;
+    for (const text of texts) {
+      if (typeof text !== "string") continue;
+      for (const p of pathsIn(text, cwd, this.home)) if (!(this.userNamed.get(p) <= t)) this.userNamed.set(p, t);
+    }
+    return true;
+  }
+
   #add(paths, t, since, wrote = false) {
     for (const p of paths) {
       const e = this.paths.get(p);
@@ -183,6 +212,7 @@ export class Told {
       const t0 = Date.parse(parse(line)?.timestamp ?? "");
       if (!Number.isNaN(t0)) state.start = t0;
     }
+    if (!line.includes('"tool_result"') && line.includes('"user"') && this.#user(line, agent, state)) return;
     if (!line.includes('"assistant"') && !line.includes("_call") && !line.includes('"session_meta"') && !line.includes('"turn_context"')) return;
     const o = parse(line);
     if (!o) return;
