@@ -24,4 +24,5 @@ This repo is MingfeiQ's collection of agent skills, published as Claude Code plu
   ```
 - `claude plugin validate .` validates the marketplace manifest.
 - CI runs `scripts/check.py` and the Agent Skills reference validator (`skills-ref validate`, one skill at a time) on pull requests.
+- Security: `security.yml` runs gitleaks (committed secrets) on every push and pull request, and dependency-review (newly added vulnerable dependencies) on pull requests; `codeql.yml` runs CodeQL weekly and on demand. Dependabot (`.github/dependabot.yml`) opens one grouped update PR per ecosystem a week. Pin every action to a commit SHA with its version in a comment, and keep `persist-credentials: false` on checkout. `main` is protected: changes land through a pull request whose `check` passes.
 - Don't commit generated scratch data: test runs, screenshots, review workspaces.

@@ -1,0 +1,19 @@
+# Weekly version updates, one grouped pull request per ecosystem and folder.
+# Security updates for known vulnerabilities are on in the repo settings and come as soon as one is published.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }  # skip releases younger than a week (hijacked packages are usually caught by then)
+    groups: { actions: { patterns: ["*"] } }
+  - package-ecosystem: npm
+    directories: [/skills/artifacts, /skills/artifacts/web, /skills/brand/charts]
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }  # skip releases younger than a week (hijacked packages are usually caught by then)
+    groups: { npm: { patterns: ["*"] } }
+  - package-ecosystem: pip
+    directory: /skills/brand
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }  # skip releases younger than a week (hijacked packages are usually caught by then)
+    groups: { pip: { patterns: ["*"] } }
