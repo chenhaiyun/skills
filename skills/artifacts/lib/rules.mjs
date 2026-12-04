@@ -215,6 +215,11 @@ export function previewKey(machine, absPath) {
   return `previews/${machine}${absPath}.pdf`;
 }
 
+/** The list card's picture of a pdf or office file: its first page as a JPEG, next to the PDF preview. */
+export function coverKey(machine, absPath) {
+  return `previews/${machine}${absPath}.jpg`;
+}
+
 export function indexKey(machine) {
   return `index/${machine}.json`;
 }

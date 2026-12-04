@@ -79,6 +79,9 @@ test("listVersions follows every page", async () => {
 
 test("forget removes the entry and every version, records the path, and leaves look-alike keys", async () => {
   const s3 = fakeS3();
+  await archive(s3, "m", "/tmp/d.pdf");
+  await s3.send(new (class PutObjectCommand { constructor(input) { this.input = input; } })({ Key: "previews/m/tmp/d.pdf.jpg", Body: "jpg" }));
+  assert.equal((await forget({ s3, bucket: "b", machine: "m" }, ["/tmp/d.pdf"])).deleted, 2); // the file and its cover
   await archive(s3, "m", "/tmp/a.md");
   await archive(s3, "m", "/tmp/a.md");
   await archive(s3, "m", "/tmp/a.md.bak");
@@ -90,7 +93,7 @@ test("forget removes the entry and every version, records the path, and leaves l
   const { doc } = await readIndex(s3, "b", "m");
   assert.equal(doc.items["/tmp/a.md"], undefined);
   assert.ok(doc.items["/tmp/a.md.bak"]);
-  assert.deepEqual(Object.keys(doc.forgotten).sort(), ["/tmp/a.md", "/tmp/never-archived.png"]);
+  assert.deepEqual(Object.keys(doc.forgotten).sort(), ["/tmp/a.md", "/tmp/d.pdf", "/tmp/never-archived.png"]);
 });
 
 test("expire deletes versions past the retention, keeps newer ones, and only on this machine", async () => {
@@ -158,6 +161,8 @@ test("expire keeps the current version of a file a page that stays shows", async
   await archive(s3, "m", "/tmp/r/plan.docx");
   await updateIndex(s3, "b", "m", (doc) => { doc.items["/tmp/r/plan.docx"].preview = "previews/m/tmp/r/plan.docx.pdf"; });
   await s3.send(new (class PutObjectCommand { constructor(input) { this.input = input; } })({ Key: "previews/m/tmp/r/plan.docx.pdf", Body: "pdf" }));
+  await updateIndex(s3, "b", "m", (doc) => { doc.items["/tmp/r/plan.docx"].cover = "previews/m/tmp/r/plan.docx.jpg"; });
+  await s3.send(new (class PutObjectCommand { constructor(input) { this.input = input; } })({ Key: "previews/m/tmp/r/plan.docx.jpg", Body: "jpg" }));
   s3.at(t0 + 20 * DAY);
   await archive(s3, "m", "/tmp/r/index.html");
   const shows = async (p) => ({ "/tmp/r/index.html": ["/tmp/r/img/a.png", "/tmp/r/plan.docx"], "/tmp/old/index.html": ["/tmp/old/b.png"] })[p] ?? [];
@@ -165,6 +170,7 @@ test("expire keeps the current version of a file a page that stays shows", async
   const { doc } = await readIndex(s3, "b", "m");
   assert.deepEqual(Object.keys(doc.items).sort(), ["/tmp/r/img/a.png", "/tmp/r/index.html", "/tmp/r/plan.docx"]);
   assert.equal(fileVersions(s3, "previews/m/tmp/r/plan.docx.pdf").length, 1);
+  assert.equal(fileVersions(s3, "previews/m/tmp/r/plan.docx.jpg").length, 1);
   assert.equal(doc.items["/tmp/r/img/a.png"].versions, 1);
   assert.deepEqual(fileVersions(s3, "files/m/tmp/r/img/a.png"), [doc.items["/tmp/r/img/a.png"].versionId]);
   assert.equal(r.removed, 2); // the old page and the picture only it showed

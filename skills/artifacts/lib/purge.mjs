@@ -2,7 +2,7 @@
 // versions by id, so no delete marker is left behind, and touch only this machine's prefixes and index.
 import { DeleteObjectsCommand, ListObjectVersionsCommand } from "@aws-sdk/client-s3";
 import { readIndex, updateIndex } from "./index-store.mjs";
-import { fileKey, previewKey } from "./rules.mjs";
+import { coverKey, fileKey, previewKey } from "./rules.mjs";
 
 /** Every version is deleted this many days after it was archived. */
 export const KEEP_DAYS = 60;
@@ -35,7 +35,7 @@ export async function deleteVersions(s3, bucket, versions) {
 }
 
 /**
- * Remove absPaths from the archive (every version, the PDF preview, the index entry) and record them
+ * Remove absPaths from the archive (every version, the PDF preview and cover, the index entry) and record them
  * in the index's `forgotten`, so the watcher and backfill skip them from now on.
  * The index goes first: if the deletes then fail, nothing points at a missing object.
  * Returns {doc, etag, removed, deleted}: entries removed, versions deleted.
@@ -54,7 +54,7 @@ export async function forget({ s3, bucket, machine }, absPaths) {
   });
   const versions = [];
   for (const p of absPaths) {
-    for (const key of [fileKey(machine, p), previewKey(machine, p)]) {
+    for (const key of [fileKey(machine, p), previewKey(machine, p), coverKey(machine, p)]) {
       // the prefix also matches longer keys (a.md.bak), so keep the exact key only
       versions.push(...(await listVersions(s3, bucket, key)).filter((v) => v.Key === key));
     }
@@ -90,9 +90,11 @@ export async function expire({ s3, bucket, machine }, { now = Date.now(), keepDa
       const e = current.items[p];
       if (!e || !gone.delete(cur(e))) continue;
       pages.push(e); // kept now, and what it shows in turn
-      // an office file a page embeds keeps its PDF preview too
-      const pdf = all.filter((v) => v.Key === e.preview && !v.marker).sort((a, b) => b.LastModified - a.LastModified)[0];
-      if (pdf) gone.delete(id(pdf.Key, pdf.VersionId));
+      // an office file a page embeds keeps its PDF preview too, and a pdf or office file its cover
+      for (const key of [e.preview, e.cover]) {
+        const v = key && all.filter((x) => x.Key === key && !x.marker).sort((a, b) => b.LastModified - a.LastModified)[0];
+        if (v) gone.delete(id(v.Key, v.VersionId));
+      }
     }
   }
   old = old.filter((v) => gone.has(id(v.Key, v.VersionId)));

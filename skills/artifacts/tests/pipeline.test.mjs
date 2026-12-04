@@ -297,3 +297,48 @@ test("upload: unchanged content with errors redoes the description without a new
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+const hasPoppler = spawnSync("pdftoppm", ["-v"]).status === 0;
+
+// A one-page PDF poppler can draw: an A4 page with a filled rectangle.
+function onePagePdf() {
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>"];
+  const draw = "0.12 0.3 0.25 rg 50 600 495 200 re f";
+  objs.push(`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
+  let out = "%PDF-1.4\n";
+  const at = objs.map((o, i) => { const x = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return x; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map((x) => `${String(x).padStart(10, "0")} 00000 n \n`).join("")}`;
+  return out + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+}
+
+test("process: a pdf gets its first page as a cover; upload gives one to an entry archived without", { skip: !hasPoppler && "needs pdftoppm" }, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-pipeline-"));
+  const home = process.env.HOME;
+  process.env.HOME = dir;
+  try {
+    const told = { refresh: async () => {}, has: () => true };
+    const bedrock = { send: async () => { throw new Error("no model in tests"); } };
+    const s3 = fakeS3();
+    const pipeline = new Pipeline({ s3, bedrock, bucket: "b", machine: "m", model: "x", region: "us-east-1", roots: [{ path: dir }], told, log: () => {} });
+    const doc = path.join(dir, "report.pdf");
+    await fs.writeFile(doc, onePagePdf());
+    assert.equal(await pipeline.process(doc), "uploaded");
+    const key = `previews/m${doc}.jpg`;
+    assert.equal((await pipeline.entries())[doc].cover, key);
+    assert.ok(s3.puts.includes(key));
+    assert.ok(!(await pipeline.entries())[doc].errors.some((e) => e.startsWith("cover:")));
+
+    // archived before covers existed, and nothing else failed
+    await pipeline.save(doc, (e) => { delete e.cover; e.errors = []; });
+    s3.puts.length = 0;
+    assert.equal(await pipeline.process(doc), "skip: unchanged"); // the watcher leaves it
+    assert.equal(await pipeline.process(doc, { force: true }), REDONE);
+    assert.equal((await pipeline.entries())[doc].cover, key);
+    assert.deepEqual(s3.puts.filter((k) => !k.startsWith("index/")), [key]);
+  } finally {
+    process.env.HOME = home;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
