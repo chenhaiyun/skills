@@ -1,0 +1,82 @@
+[
+  {
+    "query": "下周要给苏州一家做注塑件的客户讲我们的 AI 质检方案，帮我出一份 10 页左右的提案 PPT，试点数据：漏检率从 6% 降到 1.2%，单线节省 2 名质检员",
+    "should_trigger": true
+  },
+  {
+    "query": "把这周的工作整理成周报发给老板：完成了检索服务压测（QPS 从 800 到 2100），修了 9 个工单，下周灰度 20%",
+    "should_trigger": true
+  },
+  {
+    "query": "帮我写一份关于企业落地 agent 的白皮书，导出 PDF，大概 8 页",
+    "should_trigger": true
+  },
+  {
+    "query": "我想做一张 one-pager 介绍我的咨询服务，发给潜在客户看，HTML 和 PDF 都要",
+    "should_trigger": true
+  },
+  {
+    "query": "MingfeiQ 的主色是什么色号？深色背景上用哪个 logo 文件",
+    "should_trigger": true
+  },
+  {
+    "query": "月底在技术沙龙做个 20 分钟的分享，主题是 skills 怎么写，帮我做 slides",
+    "should_trigger": true
+  },
+  {
+    "query": "把这份调研结论做成一份正式报告：三家竞品的价格分别是 99、149、199 元每月，我们定 129，附个柱状图",
+    "should_trigger": true
+  },
+  {
+    "query": "做个演示稿给投资人讲我的 AI 咨询业务，过去半年签了 4 个客户，营收 86 万",
+    "should_trigger": true
+  },
+  {
+    "query": "帮我做一份 Q3 汇报，季度营收 320 万，环比 +18%，做成 PPT",
+    "should_trigger": true
+  },
+  {
+    "query": "我的品牌规范文档在哪？想看看图表的配色顺序",
+    "should_trigger": true
+  },
+  {
+    "query": "帮我们客户「青禾咖啡」设计一套品牌视觉：主色、字体、logo 方向和语气，他们走温暖手作风",
+    "should_trigger": false
+  },
+  {
+    "query": "给这个 React 项目的设置页加一个 dark mode 切换，用 shadcn 的 Switch 组件",
+    "should_trigger": false
+  },
+  {
+    "query": "用 pandas 读一下 data/sales.csv，按月份汇总后在 notebook 里画个折线图看看趋势",
+    "should_trigger": false
+  },
+  {
+    "query": "这个 Python 脚本跑报错 KeyError: 'region'，帮我看看 scripts/deploy.py",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我做一个讲解视频，讲 Transformer 的注意力机制，3 分钟左右，要配音和字幕",
+    "should_trigger": false
+  },
+  {
+    "query": "画一张 AWS 架构图：API Gateway 到 Lambda 再到 DynamoDB，输出 SVG",
+    "should_trigger": false
+  },
+  {
+    "query": "给 README 加一段安装说明，写清楚 npm install 和环境变量",
+    "should_trigger": false
+  },
+  {
+    "query": "把 docs/api.md 转成 PDF 我自己离线看，不用任何排版",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我写一封邮件回复客户，说明交付推迟一周的原因",
+    "should_trigger": false
+  },
+  {
+    "query": "给我们产品落地页重新设计 hero 区，现在看着太像模板了",
+    "should_trigger": false
+  }
+]
