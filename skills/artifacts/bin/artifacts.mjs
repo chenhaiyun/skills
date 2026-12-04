@@ -477,11 +477,14 @@ async function cmdBackfill(args) {
 async function cmdUpload(files) {
   if (!files.length) die("usage: artifacts upload <file>...");
   const { pipeline, out, cfg } = await session();
+  const { REDONE } = await import("../lib/pipeline.mjs");
   for (const f of files) {
     const abs = path.resolve(f);
     const r = await pipeline.process(abs, { force: true });
     const archived = (await pipeline.entries())[abs];
-    console.log(archived ? `${abs}${r === "uploaded" ? "" : `（${r.replace(/^skip: /, "")}，已归档）`}\n  ${viewUrl(out.Url, fileKey(cfg.machine, abs))}` : `${r}: ${abs}`);
+    const redone = archived?.errors?.length ? `，仍有报错：${archived.errors.join("；")}` : "";
+    const how = r === "uploaded" ? "" : r === REDONE ? `（内容没变，重做了预览和描述${redone}）` : `（${r.replace(/^skip: /, "")}，已归档）`;
+    console.log(archived ? `${abs}${how}\n  ${viewUrl(out.Url, fileKey(cfg.machine, abs))}` : `${r}: ${abs}`);
   }
 }
 

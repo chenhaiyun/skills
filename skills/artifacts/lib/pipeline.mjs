@@ -17,6 +17,8 @@ import { NOT_TOLD } from "./told.mjs";
 
 /** What process() returns for a path `artifacts forget` removed. */
 export const FORGOTTEN = "skip: forgotten";
+/** What process() returns when an explicit upload of unchanged content redid the failed steps. */
+export const REDONE = "redone";
 
 /** The model's tags minus ones that only repeat a metadata field (project, extension, type). */
 function topicTags(tags = [], fields) {
@@ -95,8 +97,10 @@ export class Pipeline {
   }
 
   /**
-   * Archive absPath if it is a new or changed artifact. Returns "uploaded" or "skip: <reason>".
+   * Archive absPath if it is a new or changed artifact. Returns "uploaded", REDONE or "skip: <reason>".
    * opts.sinceMs: ignore files modified before it (skipped when opts.force).
+   * An explicit upload (opts.force) of an entry with errors and unchanged content uploads nothing and
+   * redoes the preview and description: the way to retry them once their cause is fixed.
    */
   async process(absPath, { sinceMs = 0, force = false } = {}) {
     const { s3, bucket, machine, log } = this.ctx;
@@ -119,7 +123,8 @@ export class Pipeline {
     if (!force && st.mtimeMs < sinceMs) return "skip: older than since";
     const prev = (await this.entries())[absPath];
     const mtime = new Date(st.mtimeMs).toISOString();
-    if (prev && prev.size === st.size && prev.mtime === mtime) return "skip: unchanged";
+    const redo = force && Boolean(prev?.errors?.length);
+    if (!redo && prev && prev.size === st.size && prev.mtime === mtime) return "skip: unchanged";
     // A file already archived keeps getting its new versions; only a new one has to be told first.
     // Checked before git and the content rules: it is in memory, and most files on disk fail it.
     const isNew = !prev && !force;
@@ -150,7 +155,9 @@ export class Pipeline {
     const sha = await sha256(absPath);
     if (prev?.sha256 === sha) {
       await this.save(absPath, (e) => { e.mtime = mtime; });
-      return "skip: same content";
+      if (!redo) return "skip: same content";
+      await this.#derive(absPath, kind, git, prev.versionId, prev.note);
+      return REDONE;
     }
     if (isNew && !inPage) {
       const twin = Object.values(await this.entries()).find((e) => e.sha256 === sha && e.path !== absPath);
@@ -177,7 +184,13 @@ export class Pipeline {
       return FORGOTTEN;
     }
     log(`uploaded ${absPath}`);
+    await this.#derive(absPath, kind, git, versionId, prev?.note);
+    return "uploaded";
+  }
 
+  /** The preview, context, description and excerpt of one archived version, written to its entry. */
+  async #derive(absPath, kind, git, versionId, note = "") {
+    const { s3, bucket, machine, log } = this.ctx;
     const errors = [];
     let preview = null;
     let previewPdf = null;
@@ -204,7 +217,7 @@ export class Pipeline {
       let desc = { title: null, description: null, tags: [] };
       try {
         desc = await describe(
-          { path: absPath, type: kind.type, ext: kind.ext, project: git.project, prompt: context?.prompt ?? null, note: prev?.note ?? "", previewPdf },
+          { path: absPath, type: kind.type, ext: kind.ext, project: git.project, prompt: context?.prompt ?? null, note: note ?? "", previewPdf },
           { client: this.ctx.bedrock, model: this.ctx.model, region: this.ctx.region },
         );
       } catch (e) {
@@ -236,7 +249,6 @@ export class Pipeline {
     } finally {
       await fs.rm(tmp, { recursive: true, force: true });
     }
-    return "uploaded";
   }
 
   /**

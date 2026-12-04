@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { FORGOTTEN, Pipeline } from "../lib/pipeline.mjs";
+import { FORGOTTEN, Pipeline, REDONE } from "../lib/pipeline.mjs";
 import { NOT_TOLD } from "../lib/told.mjs";
 
 // The first bytes of a PNG, then text that makes each file different.
@@ -243,6 +243,41 @@ test("process: a video needs a picture; cover art on sound doesn't count", { ski
     assert.equal(await pipeline.process(voice), "skip: sound only, no picture");
     assert.equal(await pipeline.process(cover), "skip: sound only, no picture");
     assert.equal(await pipeline.process(clip), "uploaded");
+  } finally {
+    process.env.HOME = home;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("upload: unchanged content with errors redoes the description without a new version", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-pipeline-"));
+  const home = process.env.HOME;
+  process.env.HOME = dir;
+  try {
+    const told = { refresh: async () => {}, has: () => true };
+    let model = async () => { throw new Error("model down"); };
+    const bedrock = { send: (cmd) => model(cmd) };
+    const pipeline = new Pipeline({ s3: fakeS3(), bedrock, bucket: "b", machine: "m", model: "x", region: "us-east-1", roots: [{ path: dir }], told, log: () => {} });
+    const shot = path.join(dir, "shot.jpg");
+    await fs.writeFile(shot, png("a"));
+    assert.equal(await pipeline.process(shot), "uploaded");
+    assert.deepEqual((await pipeline.entries())[shot].errors, ["describe: model down"]);
+    // the watcher leaves it alone
+    assert.equal(await pipeline.process(shot), "skip: unchanged");
+
+    let format = null;
+    model = async (cmd) => {
+      format = cmd.input.messages[0].content[0].image.format;
+      return { output: { message: { content: [{ toolUse: { name: "record_artifact", input: { title: "截图", description: "一张图", tags: [] } } }] } } };
+    };
+    assert.equal(await pipeline.process(shot, { force: true }), REDONE);
+    const e = (await pipeline.entries())[shot];
+    assert.equal(format, "png");
+    assert.equal(e.title, "截图");
+    assert.deepEqual(e.errors, []);
+    assert.equal(e.versions, 1);
+    // nothing left to redo
+    assert.equal(await pipeline.process(shot, { force: true }), "skip: unchanged");
   } finally {
     process.env.HOME = home;
     await fs.rm(dir, { recursive: true, force: true });
