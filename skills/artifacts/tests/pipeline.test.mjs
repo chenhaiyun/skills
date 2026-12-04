@@ -16,6 +16,7 @@ function fakeS3() {
   let n = 0;
   return {
     puts: [],
+    deleted: [],
     async send(cmd) {
       const { Key, Body } = cmd.input;
       if (cmd.constructor.name === "GetObjectCommand") {
@@ -30,7 +31,10 @@ function fakeS3() {
         return { ETag: etag, VersionId: `v${n}` };
       }
       if (cmd.constructor.name === "ListObjectVersionsCommand") return {};
-      if (cmd.constructor.name === "DeleteObjectsCommand") return {};
+      if (cmd.constructor.name === "DeleteObjectsCommand") {
+        this.deleted.push(...cmd.input.Delete.Objects.map((o) => o.Key));
+        return {};
+      }
       throw new Error(`unexpected ${cmd.constructor.name}`);
     },
   };
@@ -337,6 +341,15 @@ test("process: a pdf gets its first page as a cover; upload gives one to an entr
     assert.equal(await pipeline.process(doc, { force: true }), REDONE);
     assert.equal((await pipeline.entries())[doc].cover, key);
     assert.deepEqual(s3.puts.filter((k) => !k.startsWith("index/")), [key]);
+
+    // forgotten while it is described: the cover just drawn goes too
+    const other = path.join(dir, "other.pdf");
+    await fs.writeFile(other, onePagePdf().replace("0.12 0.3 0.25", "0.30 0.3 0.25"));
+    const cli = new Pipeline(pipeline.ctx);
+    pipeline.ctx.bedrock = { send: async () => { await cli.forget([other]); throw new Error("no model in tests"); } };
+    await pipeline.process(other);
+    assert.equal((await new Pipeline(pipeline.ctx).entries())[other], undefined);
+    assert.ok(s3.deleted.includes(`previews/m${other}.jpg`));
   } finally {
     process.env.HOME = home;
     await fs.rm(dir, { recursive: true, force: true });

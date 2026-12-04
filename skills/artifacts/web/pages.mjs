@@ -102,7 +102,7 @@ button,input,select{font:inherit;color:inherit}
 .cover.page{display:flex;justify-content:center;align-items:flex-start;padding:24px 24px 0}
 .cover.page img{width:70%;height:auto;object-fit:contain;background:#fff;border-radius:3px 3px 0 0;box-shadow:0 1px 2px rgba(15,20,19,.08),0 8px 24px rgba(15,20,19,.1);opacity:0}
 .cover.page.wide{align-items:center;padding:24px}
-.cover.page.wide img{width:100%;border-radius:3px}
+.cover.page.wide img{width:auto;max-width:100%;max-height:100%;border-radius:3px}
 .cover.page.ready img{opacity:1}
 .play{position:absolute;left:18px;bottom:18px;width:44px;height:44px;border-radius:50%;background:rgba(15,20,19,.72);display:grid;place-items:center}
 .play::before{content:"";margin-left:3px;border-style:solid;border-width:8px 0 8px 13px;border-color:transparent transparent transparent #fff}

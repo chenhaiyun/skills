@@ -40,8 +40,9 @@ export async function sha256(file) {
 const BUFFER_MAX = 16 * 1024 * 1024;
 
 async function put(s3, bucket, key, file, size, contentType, sha) {
+  const body = size <= BUFFER_MAX ? await fs.readFile(file) : createReadStream(file);
   const r = await s3.send(new PutObjectCommand({
-    Bucket: bucket, Key: key, Body: size <= BUFFER_MAX ? await fs.readFile(file) : createReadStream(file), ContentLength: size,
+    Bucket: bucket, Key: key, Body: body, ContentLength: Buffer.isBuffer(body) ? body.length : size,
     ContentType: contentType, Metadata: sha ? { sha256: sha } : undefined,
   }));
   return r.VersionId;
