@@ -86,7 +86,7 @@ brand/
 只改 `tokens/tokens.json`，然后重新构建：
 
 ```bash
-PY=$PY scripts/build_all.sh
+PY=$PY scripts/build_all.sh                           # 默认品牌的示例输出 → 仓库的 docs/brand-examples/
 ```
 
 `build_all.sh` 也会重新生成 `SKILL.md` 和 `references/`。品牌规范和 SKILL.md 里的色值和对比度都通过 `{{color.brand.primary}}`、`{{contrast:a|b}}` 这样的写法引用 token，重新构建时会自动更新。图表的颜色在运行时读取，也不需要重新打包。
