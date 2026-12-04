@@ -237,7 +237,7 @@ pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc �
 | `artifacts install [--machine 名字] [--root 目录]… [--region] [--stack]` | 每台机器跑一次。把运行文件装到 `~/.local/share/artifacts`，写 `~/.config/artifacts/config.json`，装后台服务，建 `~/.local/bin/artifacts`。检查能不能访问 stack，访问不了就给出挂哪个 policy 的指引 |
 | `artifacts status` | 服务状态、配置、访问地址、本机已归档的数量、保留期 |
 | `artifacts backfill [--days 30] [--yes]` | 不加 `--yes` 只列数量和总大小，以及各条规则挡掉了多少，加了才上传 |
-| `artifacts upload <文件>…` | 手动上传，规则同上，但跳过第 2、4、5、8、9 条和第 7 条的后一半。内容没变、条目却有报错时，不传新版本，只重做预览和描述，用来在报错原因修好后补上 |
+| `artifacts upload <文件>…` | 手动上传，规则同上，但跳过第 2、4、5、8、9 条和第 7 条的后一半。内容没变、条目却有报错时，不传新版本，重新跑一遍预览、描述和摘要，用来在报错原因修好后补上。这次又失败的步骤保留原来的结果，会话日志里已经找不到的需求原话也保留 |
 | `artifacts forget <文件>…` | 从归档里删掉这些文件，以后也不再收，见“删除和过期” |
 | `artifacts note <文件> <文字>` | 给已经归档的文件补一段说明，会被搜索 |
 | `artifacts search <关键词> [--project] [--machine] [--type] [--json]` | 搜索所有机器的产物，打印预览链接 |

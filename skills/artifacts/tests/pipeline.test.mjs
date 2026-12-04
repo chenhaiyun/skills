@@ -15,6 +15,7 @@ function fakeS3() {
   const objects = new Map();
   let n = 0;
   return {
+    puts: [],
     async send(cmd) {
       const { Key, Body } = cmd.input;
       if (cmd.constructor.name === "GetObjectCommand") {
@@ -23,6 +24,7 @@ function fakeS3() {
         return { ETag: o.etag, Body: { transformToString: async () => o.body } };
       }
       if (cmd.constructor.name === "PutObjectCommand") {
+        this.puts.push(Key);
         const etag = `"${++n}"`;
         objects.set(Key, { etag, body: typeof Body === "string" ? Body : "" });
         return { ETag: etag, VersionId: `v${n}` };
@@ -257,7 +259,8 @@ test("upload: unchanged content with errors redoes the description without a new
     const told = { refresh: async () => {}, has: () => true };
     let model = async () => { throw new Error("model down"); };
     const bedrock = { send: (cmd) => model(cmd) };
-    const pipeline = new Pipeline({ s3: fakeS3(), bedrock, bucket: "b", machine: "m", model: "x", region: "us-east-1", roots: [{ path: dir }], told, log: () => {} });
+    const s3 = fakeS3();
+    const pipeline = new Pipeline({ s3, bedrock, bucket: "b", machine: "m", model: "x", region: "us-east-1", roots: [{ path: dir }], told, log: () => {} });
     const shot = path.join(dir, "shot.jpg");
     await fs.writeFile(shot, png("a"));
     assert.equal(await pipeline.process(shot), "uploaded");
@@ -276,8 +279,19 @@ test("upload: unchanged content with errors redoes the description without a new
     assert.equal(e.title, "截图");
     assert.deepEqual(e.errors, []);
     assert.equal(e.versions, 1);
+    assert.deepEqual(s3.puts.filter((k) => k.startsWith("files/")), [`files/m${shot}`]); // no new version
     // nothing left to redo
     assert.equal(await pipeline.process(shot, { force: true }), "skip: unchanged");
+
+    // a step that fails again keeps what the entry had, the prompt included
+    await pipeline.save(shot, (x) => { x.prompt = "画个图"; x.errors = ["excerpt: flaky"]; });
+    model = async () => { throw new Error("throttled"); };
+    assert.equal(await pipeline.process(shot, { force: true }), REDONE);
+    const again = (await pipeline.entries())[shot];
+    assert.equal(again.title, "截图");
+    assert.equal(again.description, "一张图");
+    assert.equal(again.prompt, "画个图");
+    assert.deepEqual(again.errors, ["describe: throttled"]);
   } finally {
     process.env.HOME = home;
     await fs.rm(dir, { recursive: true, force: true });

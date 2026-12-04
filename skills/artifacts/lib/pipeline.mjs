@@ -156,7 +156,7 @@ export class Pipeline {
     if (prev?.sha256 === sha) {
       await this.save(absPath, (e) => { e.mtime = mtime; });
       if (!redo) return "skip: same content";
-      await this.#derive(absPath, kind, git, prev.versionId, prev.note);
+      await this.#derive(absPath, kind, git, prev.versionId, { note: prev.note, keep: prev });
       return REDONE;
     }
     if (isNew && !inPage) {
@@ -184,15 +184,19 @@ export class Pipeline {
       return FORGOTTEN;
     }
     log(`uploaded ${absPath}`);
-    await this.#derive(absPath, kind, git, versionId, prev?.note);
+    await this.#derive(absPath, kind, git, versionId, { note: prev?.note });
     return "uploaded";
   }
 
-  /** The preview, context, description and excerpt of one archived version, written to its entry. */
-  async #derive(absPath, kind, git, versionId, note = "") {
+  /**
+   * The preview, context, description and excerpt of one archived version, written to its entry.
+   * keep: the entry being redone; a step that fails again, or a context no longer in the session
+   * logs (only the last day is read), leaves its earlier result in place.
+   */
+  async #derive(absPath, kind, git, versionId, { note = "", keep = null } = {}) {
     const { s3, bucket, machine, log } = this.ctx;
     const errors = [];
-    let preview = null;
+    let preview = keep?.preview ?? null;
     let previewPdf = null;
     let previewVersion = null;
     // A dot directory, so the watcher on /tmp ignores our own scratch files.
@@ -214,7 +218,8 @@ export class Pipeline {
       } catch (e) {
         errors.push(`context: ${e.message}`);
       }
-      let desc = { title: null, description: null, tags: [] };
+      if (!context && keep) context = { agent: keep.agent ?? null, session: keep.session ?? null, prompt: keep.prompt ?? null };
+      let desc = keep ? { title: keep.title ?? null, description: keep.description ?? null, tags: keep.tags ?? [] } : { title: null, description: null, tags: [] };
       try {
         desc = await describe(
           { path: absPath, type: kind.type, ext: kind.ext, project: git.project, prompt: context?.prompt ?? null, note: note ?? "", previewPdf },
@@ -223,7 +228,7 @@ export class Pipeline {
       } catch (e) {
         errors.push(`describe: ${e.message}`);
       }
-      let text = null;
+      let text = keep?.excerpt ?? null;
       try {
         text = await excerpt(absPath, kind.type);
       } catch (e) {

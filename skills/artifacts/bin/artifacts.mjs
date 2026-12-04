@@ -483,7 +483,7 @@ async function cmdUpload(files) {
     const r = await pipeline.process(abs, { force: true });
     const archived = (await pipeline.entries())[abs];
     const redone = archived?.errors?.length ? `，仍有报错：${archived.errors.join("；")}` : "";
-    const how = r === "uploaded" ? "" : r === REDONE ? `（内容没变，重做了预览和描述${redone}）` : `（${r.replace(/^skip: /, "")}，已归档）`;
+    const how = r === "uploaded" ? "" : r === REDONE ? `（内容没变，重新生成了描述${redone}）` : `（${r.replace(/^skip: /, "")}，已归档）`;
     console.log(archived ? `${abs}${how}\n  ${viewUrl(out.Url, fileKey(cfg.machine, abs))}` : `${r}: ${abs}`);
   }
 }
