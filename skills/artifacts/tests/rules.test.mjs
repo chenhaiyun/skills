@@ -143,7 +143,10 @@ test("sniff reads the format from the first bytes, whatever the extension", () =
   assert.equal(sniff(Buffer.from("GIF89a")), "gif");
   assert.equal(sniff(Buffer.from("RIFF\0\0\0\0WEBPVP8 ")), "webp");
   assert.equal(sniff(Buffer.from("\0\0\0\x20ftypisom")), "isobmff");
+  assert.equal(sniff(Buffer.from("\0\0\0\x08wide\0\0\0\0mdat")), "isobmff"); // an old QuickTime .mov
   assert.equal(sniff(b("1a45dfa3")), "ebml");
+  assert.equal(sniff(Buffer.from("\ufeff%PDF-1.4")), "pdf");
+  assert.equal(sniff(b("d0cf11e0a1b11ae1")), null); // an encrypted or pre-2007 Office file
   assert.equal(sniff(Buffer.alloc(1024)), null);
   assert.equal(sniff(new Uint8Array(0)), null);
 });

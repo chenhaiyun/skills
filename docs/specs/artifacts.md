@@ -128,7 +128,7 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 4. 不是下载或拷贝来的材料，也不是名不副实的文件：
    - 不是从网站存下来的网页：网页里写了自己的网址（`<link rel="canonical">` 或 `og:url`），又从网站根目录加载样式、脚本或图片（`/_next/static/…`）。这些资源没有一起下载，归档后也显示不出原样。
    - 不在 git 仓库外的项目副本里：从文件所在目录往上找，直到监控根目录（不含根目录本身），哪一层有 `package.json`、`pyproject.toml`、`setup.py`、`go.mod`、`Cargo.toml`、`pom.xml` 或 `SKILL.md`，就算解压或拷贝来的源码。`SKILL.md` 认的是拷贝出来的 skill 文件夹，比如为了评审把 brand skill 整个拷到 `/tmp`。
-   - 内容和扩展名对得上，看文件开头的字节：pdf 要有 `%PDF-`，pptx、docx、xlsx 要是 zip，图片要是 PNG、JPEG、GIF 或 WebP（svg 不查），视频要是 MP4、MOV 或 WebM。比如测试脚本用全零字节写的 `big40.pptx`，转 PDF 和生成描述都注定失败，在网站上只剩一串报错。扩展名写错但确实是图片的（PNG 存成了 `.jpg`）照收，生成描述时按实际格式送给模型。
+   - 内容和扩展名对得上，看文件开头的字节：pdf 要有 `%PDF-`，pptx、docx、xlsx 要是 zip，图片要是 PNG、JPEG、GIF 或 WebP（svg 不查），视频要是 MP4、MOV 或 WebM。加了密码或 2007 年以前格式的 Office 文件（开头不是 zip）也不收，LibreOffice 和模型都打不开它们。比如测试脚本用全零字节写的 `big40.pptx`，转 PDF 和生成描述都注定失败，在网站上只剩一串报错。扩展名写错但确实是图片的（PNG 存成了 `.jpg`）照收，生成描述时按实际格式送给模型。
    - 视频要有画面：只有声音的 `.webm`（下载或合成的语音常是这种）不收，音频不在类型表里。音频自带的封面图不算画面。没装 ffprobe 时查不了这一条，文件照常上传，生成描述那步会把缺 ffmpeg 的错误记在条目上。
    - `artifacts upload` 不受第 2 条和这一条限制。
 5. 新文件要 agent 跟用户提过，见下面的“哪些算提过”。还没提过的文件先记着，每分钟重新查一次，文件 mtime 过了 24 小时还没提过就放弃。已经归档过的文件不用再提，改了内容照常收新版本。`artifacts upload` 不受这一条限制。

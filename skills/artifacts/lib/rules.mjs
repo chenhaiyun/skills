@@ -170,7 +170,7 @@ export function sniff(head) {
   if (startsWith(b, 0, "GIF87a") || startsWith(b, 0, "GIF89a")) return "gif";
   if (startsWith(b, 0, "RIFF") && startsWith(b, 8, "WEBP")) return "webp";
   // mp4 and newer mov start with ftyp; older QuickTime files with another top-level atom
-  if (["ftyp", "moov", "mdat", "wide", "free", "skip"].some((a) => startsWith(b, 4, a))) return "isobmff";
+  if (["ftyp", "moov", "mdat", "wide", "free", "skip", "pnot", "PICT", "uuid"].some((a) => startsWith(b, 4, a))) return "isobmff";
   if (startsWith(b, 0, "\x1a\x45\xdf\xa3")) return "ebml";
   return null;
 }
