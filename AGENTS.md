@@ -17,6 +17,11 @@ This repo is MingfeiQ's collection of agent skills, published as Claude Code plu
 
 ## Checks
 
-- `python scripts/check.py` must pass before a commit. It checks every SKILL.md's frontmatter and leftover token placeholders, checks that every marketplace path exists and every skill is listed, and runs each skill's tests. CI runs the same check on pull requests.
+- `scripts/check.py` must pass before a commit. It checks every SKILL.md's frontmatter and leftover token placeholders, checks that every marketplace path exists and every skill is listed, and runs each skill's tests. Run it with the Python the brand skill's setup prints, since brand's tests need its packages, after `npm ci` in `skills/artifacts`:
+  ```bash
+  (cd skills/artifacts && npm ci)
+  "$(bash skills/brand/setup.sh)" scripts/check.py
+  ```
 - `claude plugin validate .` validates the marketplace manifest.
+- CI runs `scripts/check.py` and the Agent Skills reference validator (`skills-ref validate`, one skill at a time) on pull requests.
 - Don't commit generated scratch data: test runs, screenshots, review workspaces.
