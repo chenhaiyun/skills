@@ -251,7 +251,7 @@ export function createApp({ store, passwordHash, sessionKey, renderMarkdown, now
     try {
       await route(req, res);
     } catch (err) {
-      console.error(`${req.method} ${req.url} failed:`, err);
+      console.error('%s %s failed:', req.method, req.url, err); // the url as an argument: a % in it isn't a format code
       if (res.headersSent) res.destroy(err);
       else if (err.status === 413) send(res, 413, 'Payload Too Large');
       else send(res, 500, 'Internal Server Error');
