@@ -73,6 +73,15 @@ class CopyLint(unittest.TestCase):
             self.assertIn("slop-word", found)
 
 
+    def test_text_inside_framed_svg_figures_is_read(self):
+        import figures
+
+        with tempfile.TemporaryDirectory() as td:
+            figures.Figure("我们赋能客户").save(Path(td) / "f.svg")
+            (Path(td) / "doc.md").write_text("# x\n\n![来源：x](f.svg)\n", encoding="utf-8")
+            fails = {x.id for x in copy_lint.lint_file(Path(td) / "doc.md") if x.level == "FAIL"}
+        self.assertIn("slop-word", fails)
+
     def test_chart_annotations_are_read(self):
         chart = {"chart": "bar", "categories": ["a"], "series": [{"name": "s", "values": [1]}],
                  "note": {"at": 0, "text": "我们赋能客户"}, "conclusion": "示例数据"}
@@ -158,11 +167,14 @@ class Charts(unittest.TestCase):
                {"chart": "bar", "note": {"at": 0, "text": " "}},
                {"chart": "stacked", "note": {"at": 0, "text": "x"}},
                {"chart": "bar", "note": {"at": 0, "text": "x"}, "highlight": 1},
+               {"chart": "bar", "note": {"at": 0, "text": "x"}, "series": [{"name": "s", "values": [1, 2]}] * 2},
+               {"chart": "bar", "categories": ["a", "a"], "note": {"at": 1, "text": "x"}},
                {"chart": "bar", "conclusion": ""}]
         for extra in bad:
             with self.assertRaises(SystemExit, msg=extra):
                 htmlkit.normalize_chart({**self.base, **extra})
         htmlkit.normalize_chart({**self.base, "chart": "bar", "note": {"at": 1, "text": "x"}, "highlight": 1})
+        htmlkit.normalize_chart({**self.base, "chart": "bar", "note": {"at": 1, "text": "x"}, "highlight": "last"})
 
     def test_script_close_in_spec_cannot_break_the_page(self):
         slot = htmlkit.chart_slot({**self.base, "chart": "bar", "categories": ["</script><b>", "b"]})
@@ -250,7 +262,7 @@ class Figures(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             (Path(td) / "a.png").write_bytes(png())
-            md = ('```chart\n{"chart": "bar", "categories": ["x"], "series": [{"name": "s", "values": [1]}]}\n```\n\n'
+            md = ('```chart\n{"chart": "bar", "categories": ["x"], "series": [{"name": "s", "values": [1]}], "card": {"title": "t"}}\n```\n\n'
                   "![标准组合标志](a.png)\n")
             body, charts = report.body_html(md, Path(td))
         self.assertTrue(charts)
@@ -261,7 +273,7 @@ class Figures(unittest.TestCase):
     def test_numbers_follow_reading_order(self):
         import report
 
-        chart = '```chart\n{"chart": "bar", "categories": ["</script><b>"], "series": [{"name": "s", "values": [1]}]}\n```'
+        chart = '```chart\n{"chart": "bar", "categories": ["</script><b>"], "series": [{"name": "s", "values": [1]}], "card": {"title": "t"}}\n```'
         with tempfile.TemporaryDirectory() as td:
             for f in ("a.png", "b.png", "c.png"):
                 (Path(td) / f).write_bytes(png())
@@ -275,7 +287,7 @@ class Figures(unittest.TestCase):
     def test_chart_inside_markdown_html_is_numbered(self):
         import report
 
-        chart = '```chart\n{"chart": "bar", "categories": ["x"], "series": [{"name": "s", "values": [1]}]}\n```'
+        chart = '```chart\n{"chart": "bar", "categories": ["x"], "series": [{"name": "s", "values": [1]}], "card": {"title": "t"}}\n```'
         body, _ = report.body_html(f'<div markdown="1">\n\n{chart}\n\n</div>\n', BRAND)
         self.assertEqual(slot_specs(body)[0]["figure"], "图 1")
 
@@ -317,6 +329,14 @@ class Figures(unittest.TestCase):
             out = htmlkit.page("t", body, [], inline=False, charts=False)
         self.assertIn('src="data:image/svg+xml;base64,', out)
         self.assertIn(f'src="{(Path(td) / "p.png").as_uri()}"', out)  # a linked page keeps linking bitmaps
+
+    def test_report_chart_needs_a_one_line_title(self):
+        import report
+
+        for card in ("", ', "card": {"description": "d"}', ', "card": {"title": "' + "很长的标题" * 7 + '"}'):
+            md = '```chart\n{"chart": "bar", "categories": ["x"], "series": [{"name": "s", "values": [1]}]' + card + '}\n```\n'
+            with self.assertRaises(SystemExit, msg=card):
+                report.body_html(md, BRAND)
 
     def test_framed_svg_drops_card_padding_and_keeps_its_title_in_alt(self):
         import figures
@@ -546,6 +566,21 @@ class FigureKit(unittest.TestCase):
             f.box(x, y, 120, 60, "名称", "一句很长很长的说明文字，放不进这么矮的框", tag="tag.py")
         with self.assertRaises(SystemExit):
             f.text(x, y, "小字", 12)
+
+    def test_overlapping_boxes_and_stray_lines_stop(self):
+        f = self.fig()
+        x, y, *_ = f.area
+        f.box(x, y, 200, 140, "甲")
+        f.box(x + 150, y + 90, 200, 140, "乙")
+        self.stops(f, "overlaps a box")
+        f = self.fig()
+        f.polyline([(f.area[0], f.area[1]), (f.area[0], 10)])
+        self.stops(f, "leaves the content area")
+        f = self.fig()
+        x, y, *_ = f.area
+        f.dot(x + 100, y + 50)
+        f.arrow((x, y + 50), (x + 300, y + 50))
+        self.stops(f, "through a mark")
 
     def test_one_highlight_only(self):
         f = self.fig()

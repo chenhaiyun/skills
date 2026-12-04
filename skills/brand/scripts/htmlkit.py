@@ -85,7 +85,12 @@ def normalize_chart(spec: dict, where: str = "chart") -> dict:
                 and note["text"].strip() and (at == "last" or (isinstance(at, int) and not isinstance(at, bool)
                                                               and 0 <= at < len(cats)))):
             bad(f'"note" must be {{"at": "last" or 0 to {len(cats) - 1}, "text": "..."}}; got {note!r}')
-        if hi is not None and hi != at:
+        if kind in ("bar", "hbar") and len(series) > 1:
+            bad('"note" marks one bar; with several series, say it in the card title or the text instead')
+        if len(set(cats)) != len(cats):
+            bad('"note" needs every category name to be different, it finds its value by name')
+        last = len(cats) - 1
+        if hi is not None and (last if hi == "last" else hi) != (last if at == "last" else at):
             bad('"note" and "highlight" point at different values; a chart highlights one thing')
     if "conclusion" in spec and not (isinstance(spec["conclusion"], str) and spec["conclusion"].strip()):
         bad(f'"conclusion" must be one line of text; got {spec["conclusion"]!r}')

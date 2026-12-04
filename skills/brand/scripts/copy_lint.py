@@ -54,7 +54,18 @@ class Copy:
 
 
 # ------------------------------------------------------------------ readers
-def read_md(src: str) -> Copy:
+def svg_copy(f: Path, c: Copy) -> None:
+    """The words a figure drawn with figures.Figure prints: its title is a heading, the rest is text."""
+    svg = f.read_text(encoding="utf-8")
+    if 'data-mq-frame="1"' not in svg:
+        return
+    texts = [html_mod.unescape(re.sub(r"<[^>]+>", "", t)) for t in re.findall(r"<text\b[^>]*>(.*?)</text>", svg, re.S)]
+    if texts:
+        c.headings.append(texts[0])
+        c.text += texts
+
+
+def read_md(src: str, base: Path | None = None) -> Copy:
     c = Copy()
     body = src
     if src.startswith("---"):
@@ -75,6 +86,11 @@ def read_md(src: str) -> Copy:
         except (ValueError, AttributeError):
             pass  # report.py stops on a chart block that is not valid JSON
     body = re.sub(r"```.*?```", " ", body, flags=re.S)  # code and chart specs are not copy
+    if base is not None:  # the text inside figures drawn with figures.Figure is copy too
+        for src_ in re.findall(r"!\[[^\]]*\]\(([^)\s]+\.svg)\)", body):
+            f = base / src_
+            if f.is_file():
+                svg_copy(f, c)
     c.stats_blocks = len(re.findall(r'class="stats"', body))
     for line in body.splitlines():
         s = re.sub(r"<[^>]+>", " ", line)
@@ -248,7 +264,7 @@ def lint_file(path: Path) -> list[Finding]:
     elif path.suffix in (".html", ".htm"):
         c = read_html(src)
     else:
-        c = read_md(src)
+        c = read_md(src, path.parent)
     return lint(c)
 
 

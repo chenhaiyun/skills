@@ -193,6 +193,25 @@ function labelWidth(categories: string[], px: number) {
   return Math.ceil(em * px)
 }
 
+type Box = { x?: number; y?: number; width?: number; height?: number }
+
+/** The note's text beside its point: right of a horizontal bar, else above it, anchored away from the plot's edges. */
+function NoteLabel({ viewBox, text, place, gap }: { viewBox?: Box; text: string; place: "right" | "start" | "middle" | "end"; gap: number }) {
+  const { x = 0, y = 0, width = 0, height = 0 } = viewBox ?? {}
+  if (place === "right") {
+    return (
+      <text x={x + width + gap} y={y + height / 2} dominantBaseline="middle" className="mq-note">
+        {text}
+      </text>
+    )
+  }
+  return (
+    <text x={x + width / 2} y={y - gap} textAnchor={place} className="mq-note">
+      {text}
+    </text>
+  )
+}
+
 /** The threshold line and the note, as children of a cartesian chart. `horizontal`: values run along x. */
 function annotations(spec: ChartSpec, data: Record<string, string | number>[], horizontal: boolean, dot: boolean, labelGap: number) {
   const out: React.ReactNode[] = []
@@ -206,7 +225,7 @@ function annotations(spec: ChartSpec, data: Record<string, string | number>[], h
         stroke="var(--foreground)"
         strokeDasharray="4 4"
         ifOverflow="extendDomain"
-        label={th.label ? { value: th.label, position: horizontal ? "top" : "insideTopRight", className: "fill-foreground" } : undefined}
+        label={th.label ? { value: th.label, position: horizontal ? "top" : "right", className: "mq-ref fill-foreground" } : undefined}
       />
     )
   }
@@ -216,6 +235,8 @@ function annotations(spec: ChartSpec, data: Record<string, string | number>[], h
     const cat = data[i].category
     const v = data[i].s0
     const at = horizontal ? { x: v, y: cat } : { x: cat, y: v }
+    const third = data.length / 3
+    const place = horizontal ? "right" : i < third ? "start" : i >= data.length - third ? "end" : "middle"
     out.push(
       <ReferenceDot
         key="note"
@@ -225,12 +246,7 @@ function annotations(spec: ChartSpec, data: Record<string, string | number>[], h
         stroke="var(--card)"
         strokeWidth={2}
         ifOverflow="extendDomain"
-        label={{
-          value: note.text,
-          position: horizontal ? "right" : "top",
-          offset: labelGap,
-          className: "mq-note",
-        }}
+        label={<NoteLabel text={note.text} place={place} gap={labelGap} />}
       />
     )
   }
@@ -246,6 +262,9 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
   const fill = "aspect-auto h-full w-full"
   const legend = multi ? <ChartLegend content={<ChartLegendContent />} /> : null
   const side = Math.max(12, labelWidth(spec.categories, fontPx) / 2 + 4)
+  // a threshold label sits right of the plot (left of nothing); value labels and notes need room past the bar ends
+  const thRoom = spec.threshold?.label ? labelWidth([spec.threshold.label], fontPx) + 10 : 0
+  const valueRoom = labelWidth(spec.series.flatMap((s) => s.values.map((v) => fmt(v))), fontPx) + 8
   const valueAxis = spec.yAxis ? (
     <YAxis tickLine={false} axisLine={false} tickMargin={8} width={44} tickFormatter={fmt} />
   ) : null
@@ -256,6 +275,7 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
     const hi = mark === "last" ? data.length - 1 : typeof mark === "number" ? mark : null
     const horizontal = !!spec.horizontal
     const noteRoom = spec.note ? labelWidth([spec.note.text], fontPx) + 12 : 0
+    const noteGap = spec.labels ? valueRoom + 8 : 10
     const corner = horizontal ? 5 : multi ? 4 : 8
     const stackRadius = (j: number): number | [number, number, number, number] => {
       if (j === keys.length - 1) return horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]
@@ -270,8 +290,8 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
           layout={horizontal ? "vertical" : "horizontal"}
           margin={
             horizontal
-              ? { left: 0, right: (spec.labels ? 40 : 0) + (spec.note ? noteRoom : 0), top: spec.threshold?.label ? 22 : 0 }
-              : spec.labels || spec.note ? { top: spec.note ? 20 + fontPx * 1.6 : 20 } : undefined
+              ? { left: 0, right: (spec.labels ? Math.max(40, valueRoom) : 0) + (spec.note ? noteRoom + noteGap - 8 : 0), top: spec.threshold?.label ? 22 : 0 }
+              : { top: spec.note ? 20 + fontPx * 1.6 : spec.labels ? 20 : 5, right: thRoom || 5 }
           }
         >
           {!horizontal && <CartesianGrid vertical={false} />}
@@ -298,7 +318,7 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
             content={<ChartTooltipContent hideLabel={!multi || spec.stacked} indicator={multi && !spec.stacked ? "dashed" : "dot"} />}
           />
           {legend}
-          {annotations(spec, data, horizontal, false, horizontal ? (spec.labels ? 44 : 10) : spec.labels ? 30 : 10)}
+          {annotations(spec, data, horizontal, false, horizontal ? noteGap : spec.labels ? 30 : 10)}
           {keys.map((k, j) => (
             <Bar
               key={k}
@@ -337,7 +357,7 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
         <LineChart
           accessibilityLayer
           data={data}
-          margin={{ top: spec.note ? 20 + fontPx * 1.6 : spec.labels ? 20 : 5, left: side, right: side }}
+          margin={{ top: spec.note ? 20 + fontPx * 1.6 : spec.labels ? 20 : 5, left: side, right: side + thRoom }}
         >
           <CartesianGrid vertical={false} />
           <XAxis dataKey="category" tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd" />
@@ -373,7 +393,7 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
     // chart-area-gradient
     return (
       <ChartContainer config={config} className={fill}>
-        <AreaChart accessibilityLayer data={data} margin={{ top: spec.note ? 20 + fontPx * 1.6 : 5, left: side, right: side }}>
+        <AreaChart accessibilityLayer data={data} margin={{ top: spec.note ? 20 + fontPx * 1.6 : 5, left: side, right: side + thRoom }}>
           <CartesianGrid vertical={false} />
           <XAxis dataKey="category" tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd" />
           {valueAxis}

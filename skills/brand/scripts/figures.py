@@ -8,16 +8,18 @@ white panel, an optional takeaway band), takes colours from tokens, and checks t
 
     import sys; sys.path.insert(0, "<skill>/scripts")
     from figures import Figure
-    f = Figure("构建脚本读三处文件，写出网页和 PDF", sub="只有中间这一栏会改")
+    f = Figure("构建只读你的文档", sub="网页和 PDF 写到 -o 指定的文件夹")
     x0, y0, x1, y1 = f.area                       # the content area inside the panel
-    a = f.box(x0, y0, 200, 96, "文档", "正文、图注和数据", tag="doc.md")
-    b = f.box(x0 + 300, y0, 240, 96, "构建脚本", "排版，检查文案和溢出", tag="mq.py", hot=True)
+    a = f.box(x0, y0, 200, 110, "文档", "正文、图注和数据", tag="doc.md")
+    b = f.box(x0 + 300, y0, 240, 110, "构建脚本", "排版，检查文案和溢出", tag="mq.py", hot=True)
     f.arrow(a.right, b.left, label="读取")
     f.save("build.svg")                           # stops with the reason when the layout is broken
 
-save() stops when text, a mark or a box leaves the content area (24 inside the panel), two texts overlap, text crosses a box edge, a connector runs
-through text or a box or isn't straight or right-angled, a box's text doesn't fit, more than one thing
-is highlighted, or a size is below the minimum. Fix the layout, not the check.
+save() stops when text, a mark, a box or a line leaves the content area (24 inside the panel), two texts
+or two boxes overlap, text crosses a box edge, a connector runs through text, a box or a dot or isn't
+straight or right-angled, a box's text doesn't fit, more than one thing is highlighted, or a size is
+below the minimum. Fix the layout, not the check. Draw everything through these methods: markup added
+by hand isn't checked.
 
 The illustrations (illus-*.svg) are flat geometry from motif.py and don't use the frame.
 """
@@ -77,6 +79,7 @@ def text_width(s: str, size: float, font: str = "body", weight: int = 400) -> fl
 
 
 _NO_START = set("，。、；：！？）》」』”’%")
+_NO_END = set("（《「『“‘")
 
 
 def wrap(s: str, width: float, size: float, font: str = "body", weight: int = 400) -> list[str]:
@@ -85,11 +88,14 @@ def wrap(s: str, width: float, size: float, font: str = "body", weight: int = 40
     lines: list[str] = []
     for para in s.split("\n"):
         cur = ""
-        for tok in re.findall(r"[⺀-￿]|[^\s⺀-￿]+|\s+", para):
+        for tok in re.findall(r"[⺀-￿]|[^\s⺀-￿]+|\s+", para.strip()):
             if cur and tok not in _NO_START and not tok.isspace() and \
                     text_width((cur + tok).rstrip(), size, font, weight) > width:
+                carry = ""
+                while cur and cur[-1] in _NO_END:  # an opening bracket or quote goes down with what it opens
+                    carry, cur = cur[-1] + carry, cur[:-1]
                 lines.append(cur.rstrip())
-                cur = tok
+                cur = carry + tok
             else:
                 cur += tok
         lines.append(cur.rstrip())
@@ -151,6 +157,7 @@ class Figure:
         self.rects: list[tuple] = []       # (bbox, kind): box, zone, group, bubble
         self.marks: list[tuple] = []       # bboxes of dots and bars
         self.segments: list[tuple] = []    # connector segments
+        self.lines_free: list[tuple] = []  # leaders and data lines: kept in the area, not checked against text
         self.hot = 0
 
     # -------------------------------------------------------------- primitives
@@ -248,6 +255,7 @@ class Figure:
         """The figure's one annotation of its finding, in primary; leader=(x, y) draws a line to the point."""
         self._hot()
         if leader:
+            self.lines_free.append(((leader[0], leader[1]), (x, y + 6)))
             self.parts.append(f'<line x1="{leader[0]:g}" y1="{leader[1]:g}" x2="{x:g}" y2="{y + 6:g}" '
                               f'stroke="{PRI}" stroke-width="1.3"/>')
         self.text(x, y, s, 17, "primary", 600, anchor, halo=True)
@@ -282,6 +290,7 @@ class Figure:
         self.marks.append((x - r, y - r, x + r, y + r))
 
     def polyline(self, pts, color=None, width=2.5):
+        self.lines_free += list(zip(pts, pts[1:]))
         d = " ".join(f"{x:g},{y:g}" for x, y in pts)
         self.parts.append(f'<polyline points="{d}" fill="none" stroke="{color or PRI}" stroke-width="{width:g}" '
                           'stroke-linejoin="round"/>')
@@ -344,6 +353,14 @@ class Figure:
         for bb, kind in self.rects:
             if not _inside(bb, self.area):
                 bad.append(f"a {kind} at {bb[0]:.0f},{bb[1]:.0f} leaves the content area")
+        solid = [(r, k) for r, k in self.rects if k in ("box", "bubble")]
+        for i, (a, ka) in enumerate(solid):
+            for b, kb in solid[i + 1:]:
+                if _overlap(a, b):
+                    bad.append(f"a {ka} at {a[0]:.0f},{a[1]:.0f} overlaps a {kb} at {b[0]:.0f},{b[1]:.0f}")
+        for (ax, ay), (bx, by) in self.segments + self.lines_free:
+            if not _inside((min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)), self.area, 1):
+                bad.append(f"a line from {ax:.0f},{ay:.0f} to {bx:.0f},{by:.0f} leaves the content area")
         for i, (a, s, _) in enumerate(self.texts):
             for b, t, _ in self.texts[i + 1:]:
                 if _overlap(a, b):
@@ -362,6 +379,9 @@ class Figure:
             for r, kind in self.rects:
                 if kind in ("box", "bubble") and _overlap(seg, r, 3):
                     bad.append(f"a connector runs through a {kind} at {r[0]:.0f},{r[1]:.0f}")
+            for m in self.marks:
+                if _overlap(seg, m, 1):
+                    bad.append(f"a connector runs through a mark at {m[0]:.0f},{m[1]:.0f}")
         if bad:
             raise SystemExit(f"figure {self.title!r}:\n  " + "\n  ".join(dict.fromkeys(bad)))
 
@@ -399,7 +419,7 @@ def _txt(x, y, s, size, fill, weight, anchor, font):
 class Axes:
     """A plot area inside a figure: maps values to positions and draws ticks, grid lines and axis names."""
 
-    def __init__(self, fig: Figure, box, x=(0, 1), y=(0, 1), log_x=False):
+    def __init__(self, fig: Figure, box, x=(0, 1), y=(0, 1)):
         self.f, (self.x0, self.y0, self.x1, self.y1) = fig, box
         self.xr, self.yr = x, y
 
@@ -545,7 +565,7 @@ def flow() -> Figure:
 
 def arch() -> Figure:
     """What a report build reads and writes."""
-    f = Figure("构建脚本读三处文件、写出网页和 PDF", sub="你的文档和图片只读不改")
+    f = Figure("构建只读你的文档和 skill 自带的文件", sub="网页和 PDF 写到 -o 指定的文件夹，你的文件不会被改动")
     x0, y0, x1, y1 = f.area
     top = y0 + 34
     cols = [f.zone(x0, top, 236, y1 - top, "你的文件夹"), f.zone(x0 + 276, top, 316, y1 - top, "skill 自带"),
@@ -562,7 +582,7 @@ def arch() -> Figure:
     pdf = f.box(out.x + 20, r2, out.w - 40, bh, "PDF", "A4，可以打印", "*.pdf")
     f.arrow((doc.x1 + 2, doc.y + 40), (build.x - 4, doc.y + 40), label="读取")
     f.arrow((img.x1 + 2, img.y + 54), (a.x1 + 20, img.y + 54), (a.x1 + 20, build.y + 76), (build.x - 4, build.y + 76))
-    f.arrow((css.top[0], css.y - 2), (css.top[0], build.y1 + 4))
+    f.arrow((css.top[0], css.y - 2), (css.top[0], build.y1 + 4), label="套用", side="left")
     f.arrow((charts.top[0], charts.y - 2), (charts.top[0], build.y1 + 4), label="调用", side="right")
     f.arrow((build.x1 + 2, build.y + 40), (web.x - 4, web.y + 40), label="写出")
     f.arrow((build.x1 + 2, build.y + 76), (mid.x1 + 20, build.y + 76), (mid.x1 + 20, pdf.y + 54), (pdf.x - 4, pdf.y + 54))
@@ -606,7 +626,7 @@ def dumbbell() -> Figure:
         f.stick(ax.X(lt), y, ax.X(dk), y)
         f.dot(ax.X(lt), y, 6.5, "solid")
         f.dot(ax.X(dk), y, 6.5, "hollow")
-        f.text(ax.X(max(lt, dk)) + 14, y + 5, f"{lt:.1f} / {dk:.1f}", 15, None, 500, font="mono", halo=True)
+        f.text(ax.X(max(lt, dk)) + 14, y + 5, f"浅 {lt:.1f}  深 {dk:.1f}", 15, None, 500, font="mono", halo=True)
     f.legend(x1 - 150, ax.y0 + 3 * step - 14, [("solid", "浅色页面"), ("hollow", "深色页面")])
     return f
 
@@ -633,29 +653,31 @@ def heatmap() -> Figure:
     lo = 1.0
     for k, (lim, step) in enumerate(bins):
         y = gy + 6 + k * 34
-        f.parts.append(f'<rect x="{lx}" y="{y}" width="20" height="20" fill="{P[step]}"/>')
+        f.swatch(lx, y, P[step], 20)
         f.text(lx + 32, y + 16, f"{lo:g} – {lim:g}" if lim < 99 else f"≥ {lo:g}", 15, font="mono")
         lo = lim
     return f
 
 
 def transcript() -> Figure:
-    """A build warning on a percentage without a source: the request, the check's words, the reply."""
-    f = Figure("文案检查会指出没写来源的百分比", sub="一次构建的原样输出：周报表格里有 62% 和 -3%，全文没有来源", height=470)
+    """Building the example report: the request, what copy_lint printed, and the reply."""
+    f = Figure("文案检查会提醒数据条缺来源", sub="构建 templates/report/example-report.md 时 copy_lint 的输出", height=530)
     x0, y0, x1, y1 = f.area
     w = x1 - x0
     f.speaker(x0, y0 + 16, "用户")
-    a = f.bubble(x0, y0 + 28, w, "把 weekly.md 做成 PDF。")
+    a = f.bubble(x0, y0 + 28, w, "把 example-report.md 做成网页和 PDF。")
     f.speaker(x0, a.y1 + 34, "构建")
     b = f.bubble(x0, a.y1 + 46, w, COPY_WARNING, hot=True, mono=True)
     f.speaker(x0, b.y1 + 34, "助手")
-    f.bubble(x0, b.y1 + 46, w, "表格里的 62% 和 -3% 要写明出处。告诉我它们来自哪份记录，我补在表格下面再构建。",
-             dashed=True)
+    f.bubble(x0, b.y1 + 46, w, "网页和 PDF 都写好了，有一条提醒：数据条里的三个比值要写来源。它们都按 tokens.json 算出，"
+             "我在下面补一句再构建。", dashed=True)
     return f
 
 
-# What copy_lint printed for that report (the rule id and its message, scripts/copy_lint.py).
-COPY_WARNING = "WARN proof-figure  有百分比但全文没有来源：注明来源或计算方法"
+# What copy_lint prints for templates/report/example-report.md (scripts/copy_lint.py), line by line.
+COPY_WARNING = ("== example-report.md  0 FAIL, 1 WARN\n"
+                "WARN stat-strip     数据条：只放有来源的事实，否则把数字写进它要证明的句子里\n"
+                "- 1 处 .stats")
 
 SAMPLES = {"flow": flow, "arch": arch, "scatter": scatter, "dumbbell": dumbbell, "heatmap": heatmap,
            "transcript": transcript}

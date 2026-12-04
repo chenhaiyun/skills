@@ -45,10 +45,11 @@ from pathlib import Path
 import markdown
 
 import motif
-from brandlib import BRAND, load_tokens, logo_dir, token_placeholders
+from brandlib import BRAND, load_tokens, logo_dir, token_placeholders, width
 from htmlkit import chart_slot, check_overflow, chromium, hl, page, strip_hl, wait_for_charts
 
 REPORT_CSS = BRAND / "templates" / "report" / "report.css"
+TITLE_WIDTH = 56  # a chart figure's title on one line: about 28 Chinese characters fit the PDF column and the web card
 
 
 def parse_front_matter(src: str) -> tuple[dict, str]:
@@ -210,7 +211,13 @@ def number_figures(body: str) -> str:
         if m.group("spec") is None:
             return "".join(figure(img) for img in _IMG.findall(m.group("imgs")))
         spec = json.loads(m.group("spec").replace("<\\/", "</"))
-        data = json.dumps({**spec, "figure": number()}, ensure_ascii=False).replace("</", "<\\/")
+        fig = number()
+        title = (spec.get("card") or {}).get("title", "")
+        if not title.strip():  # in a report the card is a figure, and its title states the finding
+            raise SystemExit(f'{fig}: a chart in a report needs "card": {{"title": "..."}} that states its finding')
+        if width(title) > TITLE_WIDTH:
+            raise SystemExit(f"{fig}: card title {title!r} is longer than one line ({TITLE_WIDTH // 2} Chinese characters)")
+        data = json.dumps({**spec, "figure": fig}, ensure_ascii=False).replace("</", "<\\/")
         return f'<div class="mq-chart-slot" data-mq-chart><script type="application/json">{data}</script></div>'
 
     return _FIGURES.sub(repl, body)
