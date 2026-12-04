@@ -81,10 +81,13 @@ export function watchRoot(root, onFile, { log, settleMs = 5000, sinceMs = 0, rec
     } catch (e) {
       if (["ENOSPC", "EMFILE"].includes(e.code) && !reported) {
         reported = true;
-        const hint = e.code === "ENOSPC" ? "raise fs.inotify.max_user_watches" : "raise the open-file limit";
-        // fs.watch isn't retried: what is missed now stays unwatched until the service restarts.
+        // On Linux all watches share one inotify instance, so EMFILE there means fs.inotify.max_user_instances.
+        const hint = e.code === "ENOSPC" ? "raise fs.inotify.max_user_watches"
+          : process.platform === "linux" ? "raise fs.inotify.max_user_instances" : "raise the open-file limit";
         log?.(`cannot watch more directories (${e.code}); ${hint}, then restart the service. First one missed: ${dir}`);
       }
+      // Nothing retries a failed fs.watch. A missed directory is added again only when its watched parent
+      // reports it; everything under it waits for a restart.
       return null;
     }
   };
