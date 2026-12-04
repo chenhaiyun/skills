@@ -1,4 +1,4 @@
-"""Render SKILL.md and references/brand-guidelines.md from their sources through the token placeholders.
+"""Render SKILL.md and references/brand-guidelines.md (with a contents list on top) from their sources through the token placeholders.
 
 Run by build_all.sh; `--check` exits 1 when the committed files are out of date (used by the tests).
 """
@@ -16,8 +16,23 @@ TARGETS = {  # rendered file -> source
 }
 
 
+def with_contents(text: str) -> str:
+    """Put a contents list after the front matter: agents often read only the top of a long file."""
+    sections: list[tuple[str, list[str]]] = []
+    for line in text.splitlines():
+        if line.startswith("# "):
+            sections.append((line[2:].strip(), []))
+        elif line.startswith("## ") and sections:
+            sections[-1][1].append(line[3:].strip())
+    rows = [f"- {h1}" + (f"：{'、'.join(h2)}" if h2 else "") for h1, h2 in sections]
+    head, sep, body = text.partition("\n---\n")  # the front matter's closing line
+    return f"{head}{sep}\n目录\n\n" + "\n".join(rows) + "\n" + body
+
+
 def rendered() -> dict[Path, str]:
-    return {out: token_placeholders(src.read_text(encoding="utf-8")) for out, src in TARGETS.items()}
+    out = {dst: token_placeholders(src.read_text(encoding="utf-8")) for dst, src in TARGETS.items()}
+    out[BRAND / "references" / "brand-guidelines.md"] = with_contents(out[BRAND / "references" / "brand-guidelines.md"])
+    return out
 
 
 if __name__ == "__main__":
