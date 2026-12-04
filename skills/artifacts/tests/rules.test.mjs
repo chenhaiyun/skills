@@ -129,6 +129,9 @@ test("inRoots: under a root, within its depth, no ignored folder between", async
   assert.equal(inRoots("/tmp/r/img/a.png", roots), true);
   assert.equal(inRoots("/tmp/r/.ref/a.png", roots), false);
   assert.equal(inRoots("/tmp/r/node_modules/p/a.svg", roots), false);
+  assert.equal(inRoots("/tmp/pytest-of-u/pytest-1/a.png", roots), false);
+  assert.equal(inRoots(`/tmp/c/asset.${"a".repeat(64)}/a.png`, roots), false);
+  assert.equal(inRoots(`/tmp/c/asset.${"a".repeat(63)}/a.png`, roots), true); // not a sha256
   assert.equal(inRoots("/home/u/a.md", roots), true);
   assert.equal(inRoots("/home/u/docs/a.md", roots), false); // deeper than depth 0
   assert.equal(inRoots("/opt/x.pdf", roots), false);
