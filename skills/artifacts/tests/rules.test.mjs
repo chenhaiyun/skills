@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { classify, fileKey, machineName, viewUrl, walk } from "../lib/rules.mjs";
+import { classify, fileKey, machineName, notWhatItSays, sniff, viewUrl, walk } from "../lib/rules.mjs";
 
 test("classify maps extensions to types", () => {
   assert.deepEqual(classify("/a/Report.HTML"), { ext: "html", type: "html" });
@@ -130,4 +130,42 @@ test("inRoots: under a root, within its depth, no ignored folder between", async
   assert.equal(inRoots("/home/u/docs/a.md", roots), false); // deeper than depth 0
   assert.equal(inRoots("/opt/x.pdf", roots), false);
   assert.equal(inRoots("/tmp", roots), false);
+});
+
+test("sniff reads the format from the first bytes, whatever the extension", () => {
+  const b = (hex, text = "") => Buffer.concat([Buffer.from(hex, "hex"), Buffer.from(text)]);
+  assert.equal(sniff(Buffer.from("%PDF-1.7\n")), "pdf");
+  assert.equal(sniff(Buffer.from("junk before it\n%PDF-1.4")), "pdf");
+  assert.equal(sniff(b("504b0304")), "zip");
+  assert.equal(sniff(b("89504e470d0a1a0a0000000d49484452")), "png");
+  assert.equal(sniff(b("89504e470d0a1a0a")), null); // the signature alone
+  assert.equal(sniff(b("ffd8ffe0")), "jpeg");
+  assert.equal(sniff(Buffer.from("GIF89a")), "gif");
+  assert.equal(sniff(Buffer.from("RIFF\0\0\0\0WEBPVP8 ")), "webp");
+  assert.equal(sniff(Buffer.from("\0\0\0\x20ftypisom")), "isobmff");
+  assert.equal(sniff(Buffer.from("\0\0\0\x08wide\0\0\0\0mdat")), "isobmff"); // an old QuickTime .mov
+  assert.equal(sniff(b("1a45dfa3")), "ebml");
+  assert.equal(sniff(Buffer.from("\ufeff%PDF-1.4")), "pdf");
+  assert.equal(sniff(b("d0cf11e0a1b11ae1")), null); // an encrypted or pre-2007 Office file
+  assert.equal(sniff(Buffer.alloc(1024)), null);
+  assert.equal(sniff(new Uint8Array(0)), null);
+});
+
+test("notWhatItSays: a stand-in full of zeros is skipped, real files and text types pass", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-sniff-"));
+  try {
+    const w = async (name, body) => { const f = path.join(dir, name); await fs.writeFile(f, body); return notWhatItSays(f, classify(f)); };
+    assert.equal(await w("big40.pptx", Buffer.alloc(2048)), "not a real pptx file");
+    assert.equal(await w("big55.pdf", Buffer.alloc(2048)), "not a real pdf file");
+    assert.equal(await w("clip.mp4", "not a video"), "not a real mp4 file");
+    assert.equal(await w("deck.pptx", Buffer.from("504b030414000000", "hex")), null);
+    assert.equal(await w("doc.pdf", "%PDF-1.4\n"), null);
+    // a PNG saved as .jpg is still an image
+    assert.equal(await w("shot.jpg", Buffer.from("89504e470d0a1a0a0000000d49484452", "hex")), null);
+    assert.equal(await w("a.svg", "<svg/>"), null);
+    assert.equal(await w("a.md", "# hi"), null);
+    assert.equal(await notWhatItSays(path.join(dir, "gone.pdf"), { type: "pdf", ext: "pdf" }), null);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });

@@ -8,8 +8,8 @@ import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { findContext } from "./context.mjs";
 import { describe, excerpt } from "./describe.mjs";
 import { gitInfo } from "./git.mjs";
-import { officeToPdf } from "./media.mjs";
-import { CONTENT_TYPES, MAX_SIZE, classify, fileKey, inRoots, notMadeHere, previewKey } from "./rules.mjs";
+import { hasPicture, officeToPdf } from "./media.mjs";
+import { CONTENT_TYPES, MAX_SIZE, classify, fileKey, inRoots, notMadeHere, notWhatItSays, previewKey } from "./rules.mjs";
 import { readIndex, updateIndex } from "./index-store.mjs";
 import { deleteVersions, expire, forget } from "./purge.mjs";
 import { PageRefs } from "./refs.mjs";
@@ -141,6 +141,11 @@ export class Pipeline {
     if (!force) {
       const why = await notMadeHere(absPath, kind.type, { inRepo: Boolean(git.repo), roots: this.ctx.roots });
       if (why) return `skip: ${why}`;
+      const fake = await notWhatItSays(absPath, kind);
+      if (fake) return `skip: ${fake}`;
+      // Sound only isn't an artifact type. Without ffprobe the file is archived and the description
+      // step, which needs it too, puts the error on the entry.
+      if (kind.type === "video" && (await hasPicture(absPath).catch(() => true)) === false) return "skip: sound only, no picture";
     }
     const sha = await sha256(absPath);
     if (prev?.sha256 === sha) {

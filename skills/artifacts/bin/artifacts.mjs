@@ -8,7 +8,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { CONFIG_PATH, HOME, RUNTIME_DIR, installRoots, loadConfig, readConfig, writeConfig } from "../lib/config.mjs";
-import { classify, fileKey, machineName, notMadeHere, viewUrl, walk } from "../lib/rules.mjs";
+import { hasPicture } from "../lib/media.mjs";
+import { classify, fileKey, machineName, notMadeHere, notWhatItSays, viewUrl, walk } from "../lib/rules.mjs";
 
 const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVICE = "artifacts";
@@ -414,12 +415,15 @@ async function cmdBackfill(args) {
     if (!prev && !inPage && !told.has(f.path)) return NOT_TOLD;
     const git = await gitInfo(f.path);
     if (git.tracked) return QUIET;
-    const why = await notMadeHere(f.path, classify(f.path).type, { inRepo: Boolean(git.repo), roots: cfg.roots });
+    const kind = classify(f.path);
+    const why = await notMadeHere(f.path, kind.type, { inRepo: Boolean(git.repo), roots: cfg.roots });
     if (why) return why.startsWith("saved") ? "抓下来的网页" : "项目副本里的文件";
+    if (await notWhatItSays(f.path, kind)) return "内容和扩展名对不上的";
+    if (kind.type === "video" && (await hasPicture(f.path).catch(() => true)) === false) return "只有声音的视频";
     const sha = await sha256(f.path);
     if (!prev && !inPage && shas.has(sha)) return "内容和别的文件重复";
     shas.add(sha);
-    pipeline.pages.add(f.path, classify(f.path).type);
+    pipeline.pages.add(f.path, kind.type);
     todo.push(f);
     return null;
   };

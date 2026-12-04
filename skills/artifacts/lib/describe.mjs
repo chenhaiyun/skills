@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { videoFrames } from "./media.mjs";
+import { sniff } from "./rules.mjs";
 
 export const DEFAULT_MODEL = "us.anthropic.claude-haiku-5-5";
 export const TOOL_NAME = "record_artifact";
@@ -21,6 +22,7 @@ const DOC_FORMATS = new Set(["pdf", "docx", "xlsx"]);
 // ImageBlock.format: png | jpeg | gif | webp
 // https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ImageBlock.html
 const IMAGE_FORMATS = { png: "png", jpg: "jpeg", jpeg: "jpeg", gif: "gif", webp: "webp" };
+const IMAGE_BLOCK_FORMATS = new Set(Object.values(IMAGE_FORMATS));
 const TEXT_EXTS = new Set(["md", "markdown", "html", "htm", "svg"]);
 const VIDEO_EXTS = new Set(["mp4", "mov", "webm"]);
 const isVideo = (type, e) => type === "video" || VIDEO_EXTS.has(e);
@@ -108,7 +110,9 @@ export async function buildRequest({ path: file, type, ext: e = ext(file), proje
     } else skipped.push("没有转出 PDF 预览，没有附上内容");
   } else if (IMAGE_FORMATS[e]) {
     const bytes = await bytesIfUnder(file, IMAGE_MAX_BYTES);
-    if (bytes) blocks.push({ image: { format: IMAGE_FORMATS[e], source: { bytes } } });
+    // The format the bytes are in, not the extension: Converse rejects a PNG saved as .jpg sent as jpeg.
+    const real = bytes && sniff(bytes.subarray(0, 1024));
+    if (bytes) blocks.push({ image: { format: IMAGE_BLOCK_FORMATS.has(real) ? real : IMAGE_FORMATS[e], source: { bytes } } });
     else skipped.push("图片超过 3.75 MB，没有附上内容");
   } else if (isVideo(type, e)) {
     for (const f of (frames ?? []).slice(0, 20)) {

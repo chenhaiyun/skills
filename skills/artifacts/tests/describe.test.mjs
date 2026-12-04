@@ -19,6 +19,7 @@ before(async () => {
   await fs.writeFile(p("e.pptx"), "pk");
   await fs.writeFile(p("e.pdf"), "%PDF-1.4");
   await fs.writeFile(p("f.jpg"), "jpg");
+  await fs.writeFile(p("png-as.jpg"), Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"));
   const big = await fs.open(p("big.docx"), "w");
   await big.truncate(4_600_000);
   await big.close();
@@ -60,6 +61,9 @@ test("image block for png and jpg", async () => {
   assert.ok(img.image.source.bytes instanceof Uint8Array);
   const [jpg] = (await buildRequest({ path: p("f.jpg"), type: "image", ext: "jpg", ...meta })).messages[0].content;
   assert.equal(jpg.image.format, "jpeg");
+  // Converse checks the bytes: a PNG saved as .jpg goes as png
+  const [png] = (await buildRequest({ path: p("png-as.jpg"), type: "image", ext: "jpg", ...meta })).messages[0].content;
+  assert.equal(png.image.format, "png");
 });
 
 test("pdf: document block with a sanitized name, followed by a text block", async () => {

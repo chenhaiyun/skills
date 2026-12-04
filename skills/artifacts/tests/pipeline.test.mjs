@@ -3,9 +3,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { FORGOTTEN, Pipeline } from "../lib/pipeline.mjs";
 import { NOT_TOLD } from "../lib/told.mjs";
+
+// The first bytes of a PNG, then text that makes each file different.
+const png = (s) => Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"), Buffer.from(s)]);
 
 function fakeS3() {
   const objects = new Map();
@@ -81,9 +85,9 @@ test("process: files an archived page refers to are let in, copies included", as
     const other = path.join(dir, "report", "img", "b.png");
     await fs.mkdir(path.dirname(shot), { recursive: true });
     await fs.mkdir(path.dirname(copy), { recursive: true });
-    await fs.writeFile(shot, "png-a");
+    await fs.writeFile(shot, png("a"));
     await fs.copyFile(shot, copy);
-    await fs.writeFile(other, "png-b");
+    await fs.writeFile(other, png("b"));
     await fs.writeFile(page, '<img src="img/a.png"><a href="img/b.png">b</a>');
     toldPaths.add(shot);
     assert.equal(await pipeline.process(shot), "uploaded");
@@ -183,9 +187,9 @@ test("process: forget while the version is uploaded or described leaves no entry
 
     // while the description is written (minutes, for a video)
     const a = path.join(dir, "a.png");
-    await fs.writeFile(a, "png");
+    await fs.writeFile(a, png("a"));
     duringDescribe = () => cli.forget([a]);
-    await watcher.process(a);
+    assert.equal(await watcher.process(a), "uploaded");
     duringDescribe = null;
     assert.equal((await new Pipeline(ctx).entries())[a], undefined);
 
@@ -196,6 +200,49 @@ test("process: forget while the version is uploaded or described leaves no entry
     assert.equal(await watcher.process(b), FORGOTTEN);
     assert.equal((await new Pipeline(ctx).entries())[b], undefined);
     assert.ok(deleted.includes(`files/m${b}`), "the version written after forget is deleted too");
+  } finally {
+    process.env.HOME = home;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
+
+test("process: files that aren't what their extension says are skipped", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-pipeline-"));
+  const home = process.env.HOME;
+  process.env.HOME = dir;
+  try {
+    const told = { refresh: async () => {}, has: () => true };
+    const bedrock = { send: async () => { throw new Error("no model in tests"); } };
+    const pipeline = new Pipeline({ s3: fakeS3(), bedrock, bucket: "b", machine: "m", model: "x", region: "us-east-1", roots: [{ path: dir }], told, log: () => {} });
+    const zeros = path.join(dir, "big40.pptx");
+    await fs.writeFile(zeros, Buffer.alloc(4096));
+    assert.equal(await pipeline.process(zeros), "skip: not a real pptx file");
+    // an explicit upload takes it anyway
+    assert.equal(await pipeline.process(zeros, { force: true }), "uploaded");
+  } finally {
+    process.env.HOME = home;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("process: a video needs a picture; cover art on sound doesn't count", { skip: !hasFfmpeg && "needs ffmpeg" }, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-pipeline-"));
+  const home = process.env.HOME;
+  process.env.HOME = dir;
+  try {
+    const told = { refresh: async () => {}, has: () => true };
+    const bedrock = { send: async () => { throw new Error("no model in tests"); } };
+    const pipeline = new Pipeline({ s3: fakeS3(), bedrock, bucket: "b", machine: "m", model: "x", region: "us-east-1", roots: [{ path: dir }], told, log: () => {} });
+    const ff = (out, ...args) => { const f = path.join(dir, out); spawnSync("ffmpeg", ["-v", "error", ...args, f]); return f; };
+    const voice = ff("voice.webm", "-f", "lavfi", "-i", "sine=duration=1", "-c:a", "libopus");
+    const cover = ff("cover.mp4", "-f", "lavfi", "-i", "sine=duration=1", "-f", "lavfi", "-i", "color=red:s=64x64:d=1",
+      "-map", "0", "-map", "1", "-c:a", "aac", "-c:v", "mjpeg", "-frames:v", "1", "-disposition:v", "attached_pic");
+    const clip = ff("clip.webm", "-f", "lavfi", "-i", "testsrc=duration=1:size=64x64");
+    assert.equal(await pipeline.process(voice), "skip: sound only, no picture");
+    assert.equal(await pipeline.process(cover), "skip: sound only, no picture");
+    assert.equal(await pipeline.process(clip), "uploaded");
   } finally {
     process.env.HOME = home;
     await fs.rm(dir, { recursive: true, force: true });
