@@ -44,7 +44,7 @@ CHART_KINDS = {"bar": {"type": "bar"}, "hbar": {"type": "bar", "horizontal": Tru
                "stacked": {"type": "bar", "stacked": True}, "line": {"type": "line"},
                "area": {"type": "area"}, "pie": {"type": "pie"}, "radar": {"type": "radar"}}
 CHART_FIELDS = ("categories", "series", "labels", "unit", "yAxis", "highlight", "donut", "center", "card", "source",
-                "figure")
+                "figure", "threshold", "note", "conclusion")
 
 
 def normalize_chart(spec: dict, where: str = "chart") -> dict:
@@ -69,6 +69,26 @@ def normalize_chart(spec: dict, where: str = "chart") -> dict:
     hi = spec.get("highlight")
     if hi is not None and hi != "last" and not (isinstance(hi, int) and 0 <= hi < len(cats)):
         bad(f'"highlight" must be "last" or an index from 0 to {len(cats) - 1}; got {hi!r}')
+    th = spec.get("threshold")
+    if th is not None:
+        if kind in ("pie", "radar"):
+            bad(f'"threshold" draws a line across the value axis; a {kind} chart has none')
+        if not (isinstance(th, dict) and set(th) <= {"value", "label"} and isinstance(th.get("value"), (int, float))
+                and not isinstance(th.get("value"), bool) and isinstance(th.get("label", ""), str)):
+            bad(f'"threshold" must be {{"value": 4.5, "label": "..."}}; got {th!r}')
+    note = spec.get("note")
+    if note is not None:
+        if kind in ("pie", "radar", "stacked"):
+            bad(f'"note" marks one value on a bar, line or area chart; not on {kind}')
+        at = note.get("at") if isinstance(note, dict) else None
+        if not (isinstance(note, dict) and set(note) <= {"at", "text"} and isinstance(note.get("text"), str)
+                and note["text"].strip() and (at == "last" or (isinstance(at, int) and not isinstance(at, bool)
+                                                              and 0 <= at < len(cats)))):
+            bad(f'"note" must be {{"at": "last" or 0 to {len(cats) - 1}, "text": "..."}}; got {note!r}')
+        if hi is not None and hi != at:
+            bad('"note" and "highlight" point at different values; a chart highlights one thing')
+    if "conclusion" in spec and not (isinstance(spec["conclusion"], str) and spec["conclusion"].strip()):
+        bad(f'"conclusion" must be one line of text; got {spec["conclusion"]!r}')
     card = spec.get("card")
     if card is not None and not (isinstance(card, dict) and set(card) <= {"title", "description"}
                                  and all(isinstance(v, str) for v in card.values())):

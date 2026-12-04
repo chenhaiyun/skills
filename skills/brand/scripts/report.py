@@ -20,7 +20,9 @@ Markdown extras:
 Charts and stand-alone images are numbered 图 1, 图 2 ... in reading order, in the card footer. An
 image's text in ![...] is both its caption and its alt text, so an image without one stops the build.
 A PNG, JPEG, GIF or WebP shows at most half its pixel width, so export at 2x (1680 px fills the card).
-How to draw each kind of figure: guidelines.md, 插画与配图; samples in templates/figures/.
+Every body figure shares one frame: a chart gets it in its card (card.title states the finding), and an
+SVG drawn with scripts/figures.py (Figure) carries it itself, so its card drops the padding. How to draw
+each kind of figure: guidelines.md, 插画与配图; samples in templates/figures/.
 The cover graphic is drawn from the title (scripts/motif.py): the same title gives the same cover.
 
 Build only sources you trust: HTML inside the Markdown (needed for blocks such as .stats) is
@@ -187,13 +189,22 @@ def number_figures(body: str) -> str:
 
     def figure(img: str) -> str:
         src = re.search(r"""\bsrc=(["'])(file://.*?)\1""", img)
-        px = pixel_width(Path(unquote(urlparse(src.group(2)).path))) if src else None
+        f = Path(unquote(urlparse(src.group(2)).path)) if src else None
+        px = pixel_width(f) if f else None
+        # a figure drawn with figures.Figure carries its own canvas and title, so the card drops its padding
+        head = f.read_text(encoding="utf-8")[:4000] if f is not None and f.suffix.lower() == ".svg" and f.is_file() else ""
+        framed = 'data-mq-frame="1"' in head
+        cap = _ALT.search(img).group(2).strip()
+        if framed:  # the caption gives the source; the title inside the figure is what it shows, so alt needs both
+            label = re.search(r'aria-label="([^"]*)"', head)
+            if label:
+                img = _ALT.sub(lambda m: f'alt="{label.group(1)}。{m.group(2).strip()}"', img, count=1)
         if px:  # shown at most half its pixel width: a 2x image fills the card, a smaller one stays sharp
-            cap = f"max-width: min(100%, {px / 2:g}px)"
-            img = (re.sub(r'\bstyle="', f'style="{cap}; ', img, count=1) if re.search(r'\bstyle="', img)
-                   else img.replace("<img ", f'<img style="{cap}" ', 1))
-        return (f'<figure class="mq-figure"><div class="mq-figure-img">{img}</div>'
-                f'<figcaption><span class="fig-no">{number()}</span>{_ALT.search(img).group(2).strip()}</figcaption></figure>')
+            size = f"max-width: min(100%, {px / 2:g}px)"
+            img = (re.sub(r'\bstyle="', f'style="{size}; ', img, count=1) if re.search(r'\bstyle="', img)
+                   else img.replace("<img ", f'<img style="{size}" ', 1))
+        return (f'<figure class="mq-figure{" framed" if framed else ""}"><div class="mq-figure-img">{img}</div>'
+                f'<figcaption><span class="fig-no">{number()}</span>{cap}</figcaption></figure>')
 
     def repl(m):
         if m.group("spec") is None:

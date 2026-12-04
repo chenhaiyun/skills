@@ -96,6 +96,10 @@ def chart_copy(spec: dict, c: Copy) -> None:
     c.text += [str(v) for v in card.values()]
     if spec.get("source"):
         c.text.append(f"来源：{spec['source']}")
+    for v in (spec.get("conclusion"), (spec.get("note") or {}).get("text") if isinstance(spec.get("note"), dict) else None,
+              (spec.get("threshold") or {}).get("label") if isinstance(spec.get("threshold"), dict) else None):
+        if isinstance(v, str) and v:
+            c.text.append(v)
 
 
 def read_deck(spec: dict) -> Copy:

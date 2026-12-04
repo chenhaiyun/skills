@@ -73,6 +73,14 @@ class CopyLint(unittest.TestCase):
             self.assertIn("slop-word", found)
 
 
+    def test_chart_annotations_are_read(self):
+        chart = {"chart": "bar", "categories": ["a"], "series": [{"name": "s", "values": [1]}],
+                 "note": {"at": 0, "text": "我们赋能客户"}, "conclusion": "示例数据"}
+        found = lint_text("# x\n\n```chart\n" + json.dumps(chart, ensure_ascii=False) + "\n```\n")
+        self.assertIn("slop-word", found)
+        self.assertIn("sample-note", found)
+
+
 class Placeholders(unittest.TestCase):
     def test_contrast_and_values(self):
         self.assertEqual(brandlib.token_placeholders("{{contrast:#000000|#FFFFFF}}"), "21.0")
@@ -136,6 +144,25 @@ class Charts(unittest.TestCase):
         for spec in bad:
             with self.assertRaises(SystemExit, msg=spec):
                 htmlkit.normalize_chart(spec)
+
+    def test_annotation_fields_reach_the_renderer(self):
+        extra = {"threshold": {"value": 1.5, "label": "线"}, "note": {"at": "last", "text": "这里"}, "conclusion": "结论"}
+        spec = htmlkit.normalize_chart({**self.base, "chart": "line", **extra})
+        self.assertEqual({k: spec[k] for k in extra}, extra)
+
+    def test_bad_annotations_stop(self):
+        bad = [{"chart": "pie", "threshold": {"value": 1}},
+               {"chart": "bar", "threshold": {"value": "1"}},
+               {"chart": "bar", "threshold": {"value": 1, "color": "red"}},
+               {"chart": "bar", "note": {"at": 2, "text": "x"}},
+               {"chart": "bar", "note": {"at": 0, "text": " "}},
+               {"chart": "stacked", "note": {"at": 0, "text": "x"}},
+               {"chart": "bar", "note": {"at": 0, "text": "x"}, "highlight": 1},
+               {"chart": "bar", "conclusion": ""}]
+        for extra in bad:
+            with self.assertRaises(SystemExit, msg=extra):
+                htmlkit.normalize_chart({**self.base, **extra})
+        htmlkit.normalize_chart({**self.base, "chart": "bar", "note": {"at": 1, "text": "x"}, "highlight": 1})
 
     def test_script_close_in_spec_cannot_break_the_page(self):
         slot = htmlkit.chart_slot({**self.base, "chart": "bar", "categories": ["</script><b>", "b"]})
@@ -291,6 +318,19 @@ class Figures(unittest.TestCase):
         self.assertIn('src="data:image/svg+xml;base64,', out)
         self.assertIn(f'src="{(Path(td) / "p.png").as_uri()}"', out)  # a linked page keeps linking bitmaps
 
+    def test_framed_svg_drops_card_padding_and_keeps_its_title_in_alt(self):
+        import figures
+        import report
+
+        with tempfile.TemporaryDirectory() as td:
+            figures.Figure("只有松烟能写小字").save(Path(td) / "f.svg")
+            (Path(td) / "d.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 200"/>')
+            body, _ = report.body_html("![来源：tokens.json](f.svg)\n\n![矢量](d.svg)\n", Path(td))
+        self.assertIn('<figure class="mq-figure framed">', body)
+        self.assertIn('alt="只有松烟能写小字。来源：tokens.json"', body)
+        self.assertIn("图 1</span>来源：tokens.json</figcaption>", body)
+        self.assertEqual(body.count("mq-figure framed"), 1)
+
     def test_user_style_on_an_image_is_kept(self):
         import report
 
@@ -441,7 +481,7 @@ class FigureSamples(unittest.TestCase):
             self.assertEqual((figures.OUT / name).read_text(encoding="utf-8"), svg,
                              f"templates/figures/{name} is stale: run scripts/figures.py")
 
-    def test_samples_use_only_token_colours_and_readable_text(self):
+    def test_samples_use_only_token_colours_and_the_frame(self):
         import re
 
         import figures
@@ -452,11 +492,87 @@ class FigureSamples(unittest.TestCase):
         for name, svg in figures.render().items():
             used = {h.upper() for h in re.findall(r"#[0-9A-Fa-f]{6}\b", svg)}
             self.assertLessEqual(used, allowed, name)
-            self.assertFalse([s for s in re.findall(r'font-size="([\d.]+)"', svg) if float(s) < 12], name)
             if not name.startswith("illus"):
                 self.assertIn(f'viewBox="0 0 {figures.W} ', svg, name)
+                self.assertIn('data-mq-frame="1"', svg, name)
                 h = float(re.search(r'viewBox="0 0 [\d.]+ ([\d.]+)"', svg).group(1))
                 self.assertLessEqual(h, figures.W * 2 / 3, f"{name}: taller than two thirds of its width")
+                self.assertFalse([v for v in re.findall(r'font-size="([\d.]+)"', svg) if float(v) < figures.MIN_TEXT], name)
+
+
+class FigureKit(unittest.TestCase):
+    def fig(self, **kw):
+        import figures
+
+        return figures.Figure("标题", **kw)
+
+    def stops(self, f, words):
+        with self.assertRaises(SystemExit) as e:
+            f.svg()
+        self.assertIn(words, str(e.exception))
+
+    def test_overlapping_text_stops(self):
+        f = self.fig()
+        x, y, *_ = f.area
+        f.text(x, y + 20, "第一段文字")
+        f.text(x + 30, y + 24, "第二段文字")
+        self.stops(f, "overlaps")
+
+    def test_text_off_the_content_area_stops(self):
+        f = self.fig()
+        f.text(940, 300, "太靠右了")
+        self.stops(f, "leaves the content area")
+
+    def test_text_across_a_box_edge_stops(self):
+        f = self.fig()
+        x, y, *_ = f.area
+        f.box(x, y, 200, 100, "框")
+        f.text(x + 180, y + 50, "压在框线上")
+        self.stops(f, "crosses the edge")
+
+    def test_connector_through_a_box_stops(self):
+        f = self.fig()
+        x, y, *_ = f.area
+        f.box(x + 100, y, 200, 100, "框")
+        f.arrow((x, y + 50), (x + 400, y + 50))
+        self.stops(f, "runs through a box")
+
+    def test_diagonal_and_crowded_boxes_stop_at_once(self):
+        f = self.fig()
+        x, y, *_ = f.area
+        with self.assertRaises(SystemExit):
+            f.arrow((x, y), (x + 100, y + 100))
+        with self.assertRaises(SystemExit):
+            f.box(x, y, 120, 60, "名称", "一句很长很长的说明文字，放不进这么矮的框", tag="tag.py")
+        with self.assertRaises(SystemExit):
+            f.text(x, y, "小字", 12)
+
+    def test_one_highlight_only(self):
+        f = self.fig()
+        x, y, *_ = f.area
+        f.box(x, y, 200, 100, "甲", hot=True)
+        with self.assertRaises(SystemExit):
+            f.note(x + 300, y + 40, "乙")
+
+    def test_long_title_and_bad_height_stop(self):
+        import figures
+
+        with self.assertRaises(SystemExit):
+            figures.Figure("这一行标题写得太长了，" * 4)
+        with self.assertRaises(SystemExit):
+            figures.Figure("标题", height=700)
+
+    def test_wrap_keeps_punctuation_and_words(self):
+        import figures
+
+        rows = figures.wrap("把同一份网页，按 A4 分页 print_preview 打印。", 150, 15)
+        self.assertFalse([r for r in rows if r[:1] in "，。"])
+        self.assertIn("print_preview", "".join(rows))
+        self.assertTrue(all(figures.text_width(r, 15) <= 150 for r in rows if " " not in r.strip()))
+
+    def test_takeaway_band_shrinks_the_area(self):
+        a, b = self.fig().area, self.fig(takeaway="结论").area
+        self.assertEqual(a[3] - b[3], 52)
 
 
 class DeckPptx(unittest.TestCase):
