@@ -46,6 +46,8 @@ When updating an account deployed before forget existed, run `artifacts deploy` 
 
 `artifacts status` shows the service state, site URL and counts. Logs: `journalctl --user -u artifacts -f` (Linux) or `~/Library/Logs/artifacts.log` (macOS). Office previews need LibreOffice with Impress, Writer and Calc (`soffice`), and video descriptions need `ffmpeg`. When either is missing, the file is still archived and the entry shows the error.
 
+`artifacts status` still says `active` when the watcher has run out of inotify watches on Linux. If the log says `cannot watch more directories (ENOSPC)`, directories made after that aren't watched, so files in them are never archived. Raising the limit needs sudo, so ask the user first: put `fs.inotify.max_user_watches = 1048576` in a file under `/etc/sysctl.d/`, run `sudo sysctl --system`, then `systemctl --user restart artifacts`. Missed directories are watched only after the restart.
+
 ## Building a preview site like this one
 
 Before you build or change any page that lists and previews files, here or in another project, read `references/preview-site.md`.
