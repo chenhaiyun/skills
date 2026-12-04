@@ -44,7 +44,7 @@ Each step is idempotent; rerun it to update.
 
 `artifacts status` shows the service state, site URL and counts. Logs: `journalctl --user -u artifacts -f` (Linux) or `~/Library/Logs/artifacts.log` (macOS). Office previews need LibreOffice with Impress, Writer and Calc (`soffice`), pdf and office covers need poppler (`pdftoppm`: `poppler-utils`, or `brew install poppler`), and video descriptions need `ffmpeg`. When one is missing, the file is still archived and the entry shows the error.
 
-When `artifacts status` says `active` but new files aren't archived, or the log says `cannot watch more directories`, read `references/troubleshooting.md`.
+When the log says `cannot watch more directories`, read `references/troubleshooting.md`; `artifacts status` still says `active` then.
 
 ## Building a preview site like this one
 
