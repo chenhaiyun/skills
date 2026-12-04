@@ -12,6 +12,7 @@ import io
 import json
 import re
 import shutil
+from contextlib import contextmanager
 from pathlib import Path
 
 from brandlib import BRAND, THEME, css_path
@@ -38,59 +39,88 @@ def chromium() -> str:
     raise SystemExit("Chromium not found; install it or add it to PATH.")
 
 
+# No network for rendered pages: every request goes to a proxy that refuses it, loopback included (Chromium
+# skips the proxy for localhost unless told "<-loopback>"), and WebRTC may not send UDP around the proxy.
+# This covers what page.route can't see (WebSockets from service code, prerendering, popups, STUN).
+_OFFLINE = {"server": "http://127.0.0.1:9", "bypass": "<-loopback>"}
+_OFFLINE_ARGS = ["--webrtc-ip-handling-policy=disable_non_proxied_udp"]
+
+
 def launch(pw):
-    """Chromium with its sandbox on (Playwright turns it off unless asked).
+    """Chromium with its sandbox on (Playwright turns it off unless asked) and no network.
 
     The pages it renders carry HTML that came with a document, so it never runs without the sandbox:
-    when the sandbox can't start, the build stops instead of falling back.
+    when the browser can't start, the build stops with the browser's own reason instead of falling back.
     """
     try:
-        return pw.chromium.launch(executable_path=chromium(), chromium_sandbox=True)
-    except Exception as e:  # Playwright raises its own Error; keep the browser's reason
-        reason = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
-        raise SystemExit(
-            f"Chromium did not start with its sandbox: {reason}\n  The toolkit renders documents only inside the "
-            "sandbox. On Ubuntu 23.10 and later AppArmor can block it; see https://chromium.googlesource.com/chromium/"
-            "src/+/main/docs/security/apparmor-userns-restrictions.md") from None
+        return pw.chromium.launch(executable_path=chromium(), chromium_sandbox=True, proxy=_OFFLINE, args=_OFFLINE_ARGS)
+    except Exception as e:  # the browser's own words are its [err] lines in Playwright's call log
+        msg = str(e)
+        why = [ln.strip() for ln in re.findall(r"\]\[err\] (.*)", msg) if ln.strip()][:4]
+        if code := re.search(r"process did exit: exitCode=(\d+)", msg):
+            why.append(f"(the browser exited with code {code.group(1)})")
+        why = why or msg.strip().splitlines()[:1]
+        raise SystemExit("Chromium did not start (the toolkit runs it only with its sandbox on):\n  "
+                         + "\n  ".join(why) + "\n  If the sandbox is the reason: run as a normal user, not root; on "
+                         "Ubuntu 23.10 and later AppArmor can block it, see https://chromium.googlesource.com/chromium/"
+                         "src/+/main/docs/security/apparmor-userns-restrictions.md") from None
 
 
-def may_load(url: str, allowed: list[Path]) -> bool:
-    """data:, blob: and about: URLs, and file:// URLs of files under one of `allowed` (resolved folders)."""
+def may_load(url: str, folders: list[Path], files: set[Path] = frozenset()) -> bool:
+    """data:, blob: and about: URLs; file:// URLs of one of `files` or of a file under one of `folders`
+    (all resolved). `..` and symlinks are resolved before the check."""
     from urllib.parse import unquote, urlparse
 
     if url.startswith(("data:", "blob:", "about:")):
         return True
     if not url.startswith("file:"):
         return False
-    f = Path(unquote(urlparse(url).path)).resolve()  # resolves .. and symlinks before the check
-    return any(f.is_relative_to(r) for r in allowed)
+    f = Path(unquote(urlparse(url).path)).resolve()
+    return f in files or any(f.is_relative_to(r) for r in folders)
 
 
-def fence(pg, *roots: Path):
-    """Let `pg` load only data:, blob: and about: URLs and files under `roots` or the skill folder.
+class Fence:
+    """What a rendered page may load: data:, blob:, about:, the skill folder, and the given folders and
+    files. A document's HTML passes through to the page, so without this an <iframe>, <object> or CSS
+    url() could print a private file into the PDF. Requests are aborted on the page's context (popups
+    included) and WebSockets are refused; `with fence(where):` around loading stops the build listing
+    what was blocked, also when a blocked navigation broke the page."""
 
-    A document's HTML passes through to the page, so without this an <iframe>, <object> or CSS url()
-    could print a private file into the PDF or send a request out while it builds. Every other request
-    is aborted; call the returned function after loading to stop the build if anything was.
-    """
-    allowed = [Path(r).resolve() for r in roots] + [BRAND.resolve()]
-    blocked: list[str] = []
+    def __init__(self, pg, *folders: Path, files=()):
+        self.folders = [Path(r).resolve() for r in folders] + [BRAND.resolve()]
+        self.files = {Path(f).resolve() for f in files}
+        self.blocked: list[str] = []
+        pg.context.route("**/*", self._request)
+        pg.context.route_web_socket("**/*", self._socket)
 
-    def handle(route):
+    def _request(self, route):
         url = route.request.url
-        if may_load(url, allowed):
+        if may_load(url, self.folders, self.files):
             return route.continue_()
-        blocked.append(url)
+        self.blocked.append(url)
         return route.abort()
 
-    pg.route("**/*", handle)
+    def _socket(self, ws):
+        self.blocked.append(ws.url)
+        ws.close()
 
-    def check(where: str) -> None:
-        if blocked:
-            shown = "\n  ".join(dict.fromkeys(u[:160] for u in blocked))
-            raise SystemExit(f"{where}: the page tried to load something outside the document's folder\n  {shown}\n"
-                             "  Images and files must be in the source's folder; the build reaches no network.")
-    return check
+    def check(self, where: str) -> None:
+        if self.blocked:
+            shown = "\n  ".join(dict.fromkeys(u[:160] for u in self.blocked))
+            raise SystemExit(f"{where}: the page tried to load something outside the document's files\n  {shown}\n"
+                             "  Images must be files in the source's folder, linked from the source; the build reaches no network.")
+
+    @contextmanager
+    def __call__(self, where: str):
+        try:
+            yield
+        except Exception:
+            self.check(where)  # a blocked navigation shows up as a broken page: report the block, not the symptom
+            raise
+        self.check(where)
+
+
+fence = Fence
 
 
 # ------------------------------------------------------------------ charts
@@ -391,14 +421,15 @@ class ChartRenderer:
         self._browser = launch(pw)
         self._page = self._browser.new_page(device_scale_factor=self.scale)
         self._tmp = Path(tempfile.mkdtemp(prefix="mq-charts-"))
-        self._fenced = fence(self._page, self._tmp)
+        self._fence = fence(self._page, self._tmp)
         style = (f"<style>html,body{{margin:0;background:transparent}}"
                  f".mq-chart{{font-size:{self.font_px}px}}</style>")
         host = self._tmp / "host.html"
         host.write_text(page("charts", '<div id="stage"></div>', [BASE_TOKENS_CSS], inline=False, charts=True,
                              static=True, extra_head=style), encoding="utf-8")
-        self._page.goto(host.as_uri())
-        self._page.evaluate("document.fonts.ready")
+        with self._fence("chart renderer"):
+            self._page.goto(host.as_uri())
+            self._page.evaluate("document.fonts.ready")
 
     def png(self, spec: dict, w_px: int, h_px: int, dark: bool = False, where: str = "chart") -> Path:
         self._ensure()
@@ -420,7 +451,7 @@ class ChartRenderer:
         )
         _chart_errors(self._page)
         self._page.locator("#stage [data-mq-chart]").screenshot(path=str(out), omit_background=True)
-        self._fenced(where)
+        self._fence.check(where)
         return out
 
     def close(self):

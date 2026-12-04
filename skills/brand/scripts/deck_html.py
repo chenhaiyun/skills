@@ -225,10 +225,9 @@ def build(spec: dict, out_base: Path, formats: set[str]) -> list[Path]:
             browser = launch(pw)
             pg = browser.new_page(viewport={"width": 1280, "height": 720})
             pg.emulate_media(media="print")
-            fenced = fence(pg, Path(td))
-            pg.goto(src.as_uri())
-            wait_for_charts(pg)
-            fenced(p.name)
+            with fence(pg, Path(td))(p.name):
+                pg.goto(src.as_uri())
+                wait_for_charts(pg)
             pg.pdf(path=str(p), width="1280px", height="720px", print_background=True, prefer_css_page_size=True)
             browser.close()
         written.append(p)

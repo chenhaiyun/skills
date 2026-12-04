@@ -190,7 +190,7 @@ def export_pngs() -> None:
             )
             page.set_content(html)
             page.locator("#x svg").screenshot(path=str(PNG / png), omit_background=True)
-            fenced(png)
+            fenced.check(png)
         browser.close()
 
 
