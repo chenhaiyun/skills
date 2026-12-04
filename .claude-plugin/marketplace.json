@@ -25,6 +25,17 @@
       "keywords": ["artifacts", "archive", "s3", "lambda", "search", "preview", "agents"],
       "license": "MIT",
       "homepage": "https://github.com/tyyzqmf/skills"
+    },
+    {
+      "name": "downloading-youtube-videos",
+      "description": "Download a YouTube video or extract its audio with yt-dlp and ffmpeg, and fix the two usual failures: YouTube's bot check and a missing or stale JS challenge solver.",
+      "source": "./skills/downloading-youtube-videos",
+      "strict": false,
+      "skills": ["./"],
+      "category": "productivity",
+      "keywords": ["youtube", "yt-dlp", "ffmpeg", "video", "audio", "download"],
+      "license": "MIT",
+      "homepage": "https://github.com/tyyzqmf/skills"
     }
   ]
 }
