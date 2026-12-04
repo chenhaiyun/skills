@@ -17,6 +17,8 @@ jobs:
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}  # read-only here; a personal repo needs no GITLEAKS_LICENSE
+          GITLEAKS_VERSION: 8.30.1                   # the scanner the action downloads, pinned
+          GITLEAKS_ENABLE_COMMENTS: "false"          # commenting needs pull-requests: write; the failed job is the signal
   dependencies:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
