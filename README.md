@@ -33,7 +33,10 @@ claude plugin install brand@tyyzqmf
 npx skills@latest add tyyzqmf/skills -a <agent>
 ```
 
-同一个工具只用一种方式装。如果 Claude Code 已经装了插件，`npx skills` 就别再选 Claude Code，否则同一个 skill 会在列表里出现两次（比如 `artifacts` 和 `artifacts:artifacts`）。
+同一个工具只用一种方式装。如果 Claude Code 已经装了插件，`npx skills` 就别再选 Claude Code，否则同一个 skill 会在列表里出现两次（比如 `artifacts` 和 `artifacts:artifacts`）。要注意两点：
+
+- 在 Claude Code 里让 agent 跑 `npx skills add` 时，不加 `-a` 它也会顺带链接到 Claude Code，所以要写明工具，例如 `-a codex`。
+- `npx skills update` 没有 `-a` 参数，会链接到上次 `add` 时选的那些工具。上次选过 Claude Code，更新后 `~/.claude/skills/` 里又会出现链接，这时用 `-a` 重新 `add` 一次。
 
 `brand` 第一次用时，会自己运行 `setup.sh`，准备 Python 环境，用时约 6 秒。机器上需要有 Chromium 或 Google Chrome。
 
