@@ -31,6 +31,9 @@ test("walk finds artifacts, honours depth, ignores dirs and old files", async ()
     await w("sub/.cache/y.png");
     await w("video/render/frames/f_000001.png");
     await w(`claude-${process.getuid()}/bundled-skills/2.1.332/dataviz/SKILL.md`);
+    await w("pytest-of-ubuntu/pytest-12/test_a0/report.html");
+    await w(`cdk-x/asset.${"ab".repeat(32)}/docs/README.md`);
+    await w("cdk-x/asset.notes/kept.md"); // only CDK's sha256-named asset dirs are skipped
     await w("code.js");
     await w("empty.md", "");
     await w("old.pdf");
@@ -41,7 +44,7 @@ test("walk finds artifacts, honours depth, ignores dirs and old files", async ()
       for await (const f of walk(root, since)) out.push(path.relative(dir, f.path));
       return out.sort();
     };
-    assert.deepEqual(await names({ path: dir }, Date.now() - 86400e3), ["sub/deep.md", "top.html"]);
+    assert.deepEqual(await names({ path: dir }, Date.now() - 86400e3), ["cdk-x/asset.notes/kept.md", "sub/deep.md", "top.html"]);
     assert.deepEqual(await names({ path: dir, depth: 0 }, 0), ["old.pdf", "top.html"]);
     assert.deepEqual(await names({ path: path.join(dir, "missing") }, 0), []);
   } finally {

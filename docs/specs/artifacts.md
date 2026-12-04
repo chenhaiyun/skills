@@ -122,7 +122,7 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 一个文件同时满足下面几条才会上传：
 
 1. 扩展名在上面的类型表里，大小在 1 B 到 500 MB 之间。
-2. 相对监控根目录的路径里，没有以 `.` 开头的目录，也没有这些目录：`node_modules`、`__pycache__`、`venv`、`dist`、`build`、`coverage`、`target`、`site-packages`、`playwright-report`、`test-results`、`frames`（视频渲染逐帧输出的图片，一次几千张），以及 `claude-<本机用户的 uid>`（Claude Code 的临时目录 `/tmp/claude-<uid>`，里面是它自带的 skill 等文件）。`out` 不在里面：brand skill 和视频脚本把成品写进 `out/`，构建产物有“提过”那条挡着。代价是回复里提到 Next.js 之类的导出目录 `out/` 时，它第一层的 html 和图标会被收进来，在网站上显示不出样式。
+2. 相对监控根目录的路径里，没有以 `.` 开头的目录，也没有这些目录：`node_modules`、`__pycache__`、`venv`、`dist`、`build`、`coverage`、`target`、`site-packages`、`playwright-report`、`test-results`、`frames`（视频渲染逐帧输出的图片，一次几千张），`claude-<本机用户的 uid>`（Claude Code 的临时目录 `/tmp/claude-<uid>`，里面是它自带的 skill 等文件），以及测试和构建的临时目录：`pytest-of-<用户名>`（pytest 的临时目录）和 `asset.<64 位十六进制>`（CDK synth 暂存的 asset）。2026-12-04 一台开发机上这两类占了监控目录的 19 万个（共 22.4 万），把 inotify 名额用完了。`out` 不在里面：brand skill 和视频脚本把成品写进 `out/`，构建产物有“提过”那条挡着。代价是回复里提到 Next.js 之类的导出目录 `out/` 时，它第一层的 html 和图标会被收进来，在网站上显示不出样式。
    - 内容规则认不出一张图片是下载的还是生成的，所以靠约定在源头分开：agent 把下载或抓取的资料放进以 `.` 开头的目录（比如 `.ref/`），这一条就会跳过它们。约定写在 SKILL.md 里，也写在每台机器的 `~/.claude/CLAUDE.md` 和 `~/.codex/AGENTS.md` 里（手工添加，不随 `artifacts install` 带过去）。
 3. 如果在 git 仓库里，`git ls-files --error-unmatch` 判定它没被跟踪。
 4. 不是下载或拷贝来的材料，也不是名不副实的文件：

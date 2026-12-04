@@ -31,8 +31,13 @@ export function classify(file) {
 // Our own uid only, so an eval's "claude-4" output folder still counts.
 const CLAUDE_TMP = `claude-${process.getuid?.() ?? ""}`;
 
+// Test and build scratch that fills /tmp with directories but holds no artifact: pytest's base temp dir
+// (/tmp/pytest-of-<user>) and assets a CDK synth stages (asset.<sha256>). On 2026-12-04 these were 190k of
+// a dev box's 224k watched directories, and the watcher ran out of inotify watches.
+const SCRATCH_DIR = /^(?:pytest-of-.+|asset\.[0-9a-f]{64})$/;
+
 export function isIgnoredDirName(name) {
-  return name.startsWith(".") || IGNORED_DIRS.has(name) || name === CLAUDE_TMP;
+  return name.startsWith(".") || IGNORED_DIRS.has(name) || name === CLAUDE_TMP || SCRATCH_DIR.test(name);
 }
 
 /**
