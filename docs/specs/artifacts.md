@@ -125,9 +125,11 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 2. 相对监控根目录的路径里，没有以 `.` 开头的目录，也没有这些目录：`node_modules`、`__pycache__`、`venv`、`dist`、`build`、`coverage`、`target`、`site-packages`、`playwright-report`、`test-results`、`frames`（视频渲染逐帧输出的图片，一次几千张），以及 `claude-<本机用户的 uid>`（Claude Code 的临时目录 `/tmp/claude-<uid>`，里面是它自带的 skill 等文件）。`out` 不在里面：brand skill 和视频脚本把成品写进 `out/`，构建产物有“提过”那条挡着。代价是回复里提到 Next.js 之类的导出目录 `out/` 时，它第一层的 html 和图标会被收进来，在网站上显示不出样式。
    - 内容规则认不出一张图片是下载的还是生成的，所以靠约定在源头分开：agent 把下载或抓取的资料放进以 `.` 开头的目录（比如 `.ref/`），这一条就会跳过它们。约定写在 SKILL.md 里，也写在每台机器的 `~/.claude/CLAUDE.md` 和 `~/.codex/AGENTS.md` 里（手工添加，不随 `artifacts install` 带过去）。
 3. 如果在 git 仓库里，`git ls-files --error-unmatch` 判定它没被跟踪。
-4. 不是下载或拷贝来的材料：
+4. 不是下载或拷贝来的材料，也不是名不副实的文件：
    - 不是从网站存下来的网页：网页里写了自己的网址（`<link rel="canonical">` 或 `og:url`），又从网站根目录加载样式、脚本或图片（`/_next/static/…`）。这些资源没有一起下载，归档后也显示不出原样。
    - 不在 git 仓库外的项目副本里：从文件所在目录往上找，直到监控根目录（不含根目录本身），哪一层有 `package.json`、`pyproject.toml`、`setup.py`、`go.mod`、`Cargo.toml`、`pom.xml` 或 `SKILL.md`，就算解压或拷贝来的源码。`SKILL.md` 认的是拷贝出来的 skill 文件夹，比如为了评审把 brand skill 整个拷到 `/tmp`。
+   - 内容和扩展名对得上，看文件开头的字节：pdf 要有 `%PDF-`，pptx、docx、xlsx 要是 zip，图片要是 PNG、JPEG、GIF 或 WebP（svg 不查），视频要是 MP4、MOV 或 WebM。比如测试脚本用全零字节写的 `big40.pptx`，转 PDF 和生成描述都注定失败，在网站上只剩一串报错。扩展名写错但确实是图片的（PNG 存成了 `.jpg`）照收，生成描述时按实际格式送给模型。
+   - 视频要有画面：只有声音的 `.webm`（下载或合成的语音常是这种）不收，音频不在类型表里。音频自带的封面图不算画面。没装 ffprobe 时查不了这一条，文件照常上传，生成描述那步会把缺 ffmpeg 的错误记在条目上。
    - `artifacts upload` 不受第 2 条和这一条限制。
 5. 新文件要 agent 跟用户提过，见下面的“哪些算提过”。还没提过的文件先记着，每分钟重新查一次，文件 mtime 过了 24 小时还没提过就放弃。已经归档过的文件不用再提，改了内容照常收新版本。`artifacts upload` 不受这一条限制。
 6. 文件写完 5 秒内不再变化，才算写完了。
@@ -191,7 +193,7 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 | md、html、svg | 纯文本，最多 20 000 字 |
 | pdf、docx、xlsx | Converse document block（不超过 4.5 MB，超过了只送元数据） |
 | pptx | 转出的 PDF |
-| 图片 | image block（不超过 3.75 MB） |
+| 图片 | image block（不超过 3.75 MB），格式按文件开头的字节定，不按扩展名 |
 | 视频 | ffmpeg 在 10%、50%、90% 处各抽 1 帧 |
 
 每次都附上文件名、路径、项目、`prompt` 和 `note`。标签写内容主题，和项目名、扩展名、类型重复的标签会被去掉。`excerpt` 只给文本类文件存，正文前 2000 字。

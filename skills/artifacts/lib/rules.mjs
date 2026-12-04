@@ -154,6 +154,48 @@ export async function notMadeHere(absPath, type, { inRepo, roots }) {
   return null;
 }
 
+const startsWith = (b, at, sig) => b.length >= at + sig.length && sig.split("").every((c, i) => b[at + i] === c.charCodeAt(0));
+
+/**
+ * What a file really holds, from its first bytes (1 KB is enough): pdf, zip (pptx, docx, xlsx), png, jpeg,
+ * gif, webp, isobmff (mp4, mov), ebml (webm), or null. The extension can lie: a test fills big.pptx with
+ * zeros, a tool saves a PNG as .jpg.
+ */
+export function sniff(head) {
+  const b = head instanceof Uint8Array ? head : new Uint8Array(head);
+  if (Buffer.from(b.buffer, b.byteOffset, Math.min(b.length, 1024)).includes("%PDF-")) return "pdf"; // may follow junk, within 1 KB
+  if (startsWith(b, 0, "PK\x03\x04")) return "zip";
+  if (startsWith(b, 0, "\x89PNG\r\n\x1a\n") && startsWith(b, 12, "IHDR")) return "png"; // the signature alone is a stub
+  if (startsWith(b, 0, "\xff\xd8\xff")) return "jpeg";
+  if (startsWith(b, 0, "GIF87a") || startsWith(b, 0, "GIF89a")) return "gif";
+  if (startsWith(b, 0, "RIFF") && startsWith(b, 8, "WEBP")) return "webp";
+  // mp4 and newer mov start with ftyp; older QuickTime files with another top-level atom
+  if (["ftyp", "moov", "mdat", "wide", "free", "skip"].some((a) => startsWith(b, 4, a))) return "isobmff";
+  if (startsWith(b, 0, "\x1a\x45\xdf\xa3")) return "ebml";
+  return null;
+}
+
+// What sniff() must find for each type; md, html and svg are text and aren't checked.
+const REAL = { pdf: ["pdf"], office: ["zip"], image: ["png", "jpeg", "gif", "webp"], video: ["isobmff", "ebml"] };
+
+/** Why a file isn't the kind of file its extension says (a stand-in full of zeros, say), or null. */
+export async function notWhatItSays(absPath, { type, ext }) {
+  if (!REAL[type] || ext === "svg") return null;
+  let fh;
+  try {
+    fh = await fs.open(absPath);
+  } catch (e) {
+    if (["ENOENT", "EACCES", "EPERM", "EISDIR"].includes(e.code)) return null; // the pipeline's own checks decide
+    throw e;
+  }
+  try {
+    const { buffer, bytesRead } = await fh.read(Buffer.alloc(1024), 0, 1024, 0);
+    return REAL[type].includes(sniff(buffer.subarray(0, bytesRead))) ? null : `not a real ${ext} file`;
+  } finally {
+    await fh.close();
+  }
+}
+
 export function machineName(name) {
   const m = String(name).trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
   if (!m) throw new Error(`invalid machine name: ${JSON.stringify(name)}`);

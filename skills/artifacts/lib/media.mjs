@@ -1,4 +1,4 @@
-// Derived media: office → PDF with LibreOffice, video → still frames with ffmpeg. Node built-ins only.
+// Derived media: office → PDF with LibreOffice, video → still frames (and whether it has a picture) with ffmpeg. Node built-ins only.
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -41,6 +41,17 @@ export async function officeToPdf(absPath, outDir) {
     throw new Error(`soffice produced no PDF for ${path.basename(absPath)}`);
   }
   return pdf;
+}
+
+/** Whether a video file has a picture, cover art aside: false for a .webm that holds only sound. */
+export async function hasPicture(absPath) {
+  // "V" selects video streams that aren't attached pictures (an audio file's cover art)
+  const out = await run(
+    "ffprobe",
+    ["-v", "error", "-select_streams", "V", "-show_entries", "stream=index", "-of", "csv=p=0", absPath],
+    { timeout: FFMPEG_TIMEOUT_MS, what: `read the streams of ${path.basename(absPath)}` },
+  );
+  return out.trim() !== "";
 }
 
 /** One JPEG (max 1024 px wide) per fraction of the video's duration, written to outDir. */
