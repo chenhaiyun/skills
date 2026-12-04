@@ -18,14 +18,21 @@ TARGETS = {  # rendered file -> source
 
 def with_contents(text: str) -> str:
     """Put a contents list after the front matter: agents often read only the top of a long file."""
+    head, sep, body = text.partition("\n---\n")  # the front matter's closing line
+    if not text.startswith("---\n") or not sep:
+        raise SystemExit("render_skill: guidelines.md must start with front matter")
     sections: list[tuple[str, list[str]]] = []
-    for line in text.splitlines():
-        if line.startswith("# "):
+    fenced = False
+    for line in body.splitlines():
+        if line.startswith("```"):
+            fenced = not fenced
+        elif fenced:
+            continue
+        elif line.startswith("# "):
             sections.append((line[2:].strip(), []))
         elif line.startswith("## ") and sections:
             sections[-1][1].append(line[3:].strip())
     rows = [f"- {h1}" + (f"：{'、'.join(h2)}" if h2 else "") for h1, h2 in sections]
-    head, sep, body = text.partition("\n---\n")  # the front matter's closing line
     return f"{head}{sep}\n目录\n\n" + "\n".join(rows) + "\n" + body
 
 
