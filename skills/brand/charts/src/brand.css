@@ -34,3 +34,11 @@
    longer matches and ticks fall back to Recharts' #666. Restore shadcn's muted tick colour. */
 .mq-chart .recharts-cartesian-axis-tick-value,
 .mq-chart .recharts-polar-angle-axis-tick text { fill: var(--muted-foreground); }
+
+/* report figures (FigureCard): the frame figures.py draws, in CSS. guidelines.md, 配图框架 */
+.mq-chart .mq-fig-canvas { background: var(--mq-tint); }
+.mq-chart .mq-fig-title { font-family: var(--mq-font-display, "Space Grotesk", sans-serif); letter-spacing: -0.01em; }
+.mq-chart .mq-fig-band { background: color-mix(in srgb, var(--mq-accent) 22%, var(--card)); font-family: var(--mq-font-display, "Space Grotesk", sans-serif); }
+.mq-chart .mq-note { fill: var(--mq-primary-text, var(--mq-primary)); font-weight: 600; }
+/* lines (the threshold, a series) may pass behind a label: a halo in the card colour keeps it readable */
+.mq-chart .mq-note, .mq-chart .mq-ref, .mq-chart .recharts-label-list text { paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }

@@ -20,7 +20,7 @@ The user's personal tech and AI consulting brand. Everything they send out shoul
 | Type | titles Space Grotesk Bold, body Inter, Chinese 思源黑体 (Noto Sans SC); JetBrains Mono for code and for numbers that label or count (section, figure and page numbers, dates, table figures) |
 | Logo | `<skill>/logo/` has SVG and PNG; `logo-on-dark` on dark, `logo-white` on brand green, `mark` for small spaces |
 | Area | about 70% neutral, 20% dark, 10% brand colour, with at most 3 brand-colour accents a page |
-| Figures | charts and images share one card with a numbered footer (图 1, 图 2); each kind of figure has one way to make it (below); the cover graphic is drawn from the title by `scripts/motif.py` |
+| Figures | one frame for every body figure: tint canvas, a title that states the finding, a white panel, one highlight; numbered 图 1, 图 2 with the source below; charts from ```` ```chart ````, the rest drawn with `scripts/figures.py`; the cover graphic is drawn from the title by `scripts/motif.py` |
 
 The values above were filled in from `<skill>/tokens/tokens.json` when the skill was built. The full guidelines are `references/brand-guidelines.md`, rendered for people as `<skill>/MingfeiQ-brand-guidelines.pdf`.
 
@@ -58,7 +58,7 @@ The values above were filled in from `<skill>/tokens/tokens.json` when the skill
 These rules are why the documents don't read as machine-made. `mq.py` enforces the countable ones through `scripts/copy_lint.py`.
 
 - **Every number has a source.** Use the user's data, or compute it from tokens with `\{{contrast:a|b}}` or `\{{color.x.y}}`. When there's no real data, leave the chart or figure out. Never invent clients, cases, percentages or quotes, and never label anything 示例数据 or 仅供参考.
-- **Each title states the conclusion, or names the thing,** with a concrete noun or number; a chart card's title too ("松烟对白底的对比度最高", not "图表色对比度"). Don't write slogan shapes: two fragments ("三阶段方法，6 个月见效"), a colon reveal, or "不是……而是……".
+- **Each title states the conclusion, or names the thing,** with a concrete noun or number. A figure's title (a chart card or a `Figure`) states its finding ("只有松烟和蓝能在白底上写正文", not "图表色对比度"). Don't write slogan shapes: two fragments ("三阶段方法，6 个月见效"), a colon reveal, or "不是……而是……".
 - **Highlight sparingly.** `[[...]]` colours one word, and only in the cover title; content titles stay one colour. Kickers (small labels above a title) are optional, two or three a document at most, and never uppercase English.
 - **Write facts, not virtue words** (专业, 高效, 用心, 赋能, 闭环 …). The full banned list is in `copy_lint.py`.
 - **Only print contact details the user gave.** Don't invent a domain or an email, and don't end on a slogan; end on a next step or the contacts.
@@ -68,18 +68,16 @@ These rules are why the documents don't read as machine-made. `mq.py` enforces t
 
 In a report, charts and images on their own line are numbered 图 1, 图 2 … in reading order, in the card footer, so the text can say 见图 2. Write an image as `![说明](file.png)` on its own line, with a blank line after it: the plain text in brackets is its caption and its alt text, and an image without it stops the build. The web version of a report has a 680 px text column with 880 px figures; add `toc: true` to the front matter only when the user wants a contents list beside it on wide screens.
 
-Draw each image for the figure card: about 840 px of drawing room on the web and 158 mm (about 600 px) in the PDF. An SVG with a viewBox about 760 wide and text of 12 units or more reads in both. A wider drawing gets scaled down until its labels are too small to read, so split a large diagram into several figures. Don't add CSS that makes an image or block wider than its column: the build opens the web page and the PDF and stops when anything sticks out of its column or gets cut off by a figure card.
+Every body figure shares one frame (guidelines `references/brand-guidelines.md`, 插画与配图 → 配图框架): a tint canvas, a centred title inside the figure that states its finding, a white panel with the content, and optionally one takeaway band. Boxes, zones and lines are neutral; data takes its colours from the chart rules (values past a threshold in primary, the rest pale). One thing is the figure's highlight: a hot box (primary outline, light fill, never a solid block) or a note. Every figure writes its finding on the figure at least once: a threshold line with what it means, a note on the key value, values at the line ends.
 
-Pick how to make each figure by what it shows. The guidelines (`references/brand-guidelines.md`, 插画与配图) have one row per kind with its sizes and colours, and `<skill>/templates/figures/` has SVG samples drawn to them; copy the closest one and change the data.
+Pick how to make each figure by what it shows. The guidelines have one row per kind, and `<skill>/templates/figures/` has samples drawn with the kit below.
 
-- **Values by category or over time, parts of a whole, a profile:** a ```` ```chart ```` block (`bar`, `hbar`, `stacked`, `line`, `area`, `pie`, `radar`).
-- **Two values against each other, before-and-after pairs, a cross table, a distribution, a map:** an SVG drawn like `scatter.svg`, `dumbbell.svg` or `heatmap.svg`.
-- **Steps, the parts of a system, a timeline:** an SVG drawn like `flow.svg` or `arch.svg`.
-- **Conversations and model output:** a blockquote, one paragraph per turn, starting with the role in bold. Code, commands and logs go in a code block and tables in a Markdown table, never as a screenshot of text.
-- **Screenshots:** PNG at 2×, cropped to the app. Frame the spot to look at in a 2 px primary-colour box with a numbered dot. Cover account IDs, emails, keys and internal hosts with a solid block; don't blur them.
-- **Size:** a PNG, JPEG, GIF or WebP shows at most half its pixel width, so export at 2×; 1680 px wide fills the card. Keep a figure no taller than two thirds of its width; split a taller one.
-- **Title and caption:** don't put a title inside the image. The caption is the title and states the conclusion. A chart with transcript excerpts beside it becomes the chart figure plus a blockquote after it.
-- **Fonts:** text in an SVG names the brand font stacks (`font-family` from tokens); the web and PDF builds embed the fonts it uses.
+- **Values by category or over time, parts of a whole, a profile:** a ```` ```chart ```` block (`bar`, `hbar`, `stacked`, `line`, `area`, `pie`, `radar`). `card.title` is the finding, `card.description` the measure; add `threshold` (`{"value": 4.5, "label": "正文 4.5:1"}`; bars below it turn pale), `note` (`{"at": 4, "text": "400 是第一个过线的"}`) and `conclusion` (the band). In a report the chart gets the frame by itself.
+- **Everything drawn in SVG** (scatter, dumbbell, heatmap, distribution, map; flow, architecture, timeline, hierarchy, concept; short conversations): write a small Python script with `Figure` from `<skill>/scripts/figures.py`, never hand-written SVG. Read the module docstring and the sample functions (`flow`, `arch`, `scatter`, `dumbbell`, `heatmap`, `transcript`) and start from the closest one. It sets the frame, sizes and colours, and `save()` stops with the reason when text overlaps, leaves the content area or crosses a box, a connector cuts through text or a box, a box's text doesn't fit, or two things are highlighted; fix the layout and save again.
+- **Conversations and model output:** up to 6 turns, a `Figure` with `speaker()` and `bubble()` like `transcript.svg`; longer ones a blockquote, one paragraph per turn, starting with the role in bold. Code, commands and logs go in a code block and tables in a Markdown table, never as a screenshot of text.
+- **Screenshots:** PNG at 2×, cropped to the app, no frame. Mark the spot to look at with a 2 px primary-colour box; number the boxes when there are several. Cover account IDs, emails, keys and internal hosts with a solid block; don't blur them.
+- **Size:** `Figure` is 960 wide and 540 tall by default (360 to 640), text 15 or more; it fills the 880 px web card and the PDF column. A PNG, JPEG, GIF or WebP shows at most half its pixel width, so export at 2×; 1680 px wide fills the card. Don't add CSS that makes an image or block wider than its column: the build stops when anything sticks out of its column.
+- **Caption:** the title is in the figure, so the `![...]` caption gives the source and any note a reader needs (`![来源：2026 年 11 月的构建日志](build.svg)`); for a `Figure` SVG the report makes the alt text from both.
 
 Illustrations only point at the topic, for places outside this toolkit: article and web page headers, share images, covers on other platforms. Report and deck covers get the generated cover graphic, and the body of a document never gets a decorative illustration. Draw them as flat geometry on grid paper with at most one flat object, like `templates/figures/illus-*.svg` (square 1280 × 1280, wide 2000 × 1125, each composed on its own).
 
@@ -91,10 +89,10 @@ Charts are always shadcn/ui charts from `charts/dist`, drawn like the official b
 
 ```json
 {"chart": "bar", "categories": ["Q1", "Q2"], "series": [{"name": "营收", "values": [12, 18]}], "highlight": "last", "labels": true,
- "card": {"title": "季度营收", "description": "单位：万元"}, "source": "2026 年财务报表"}
+ "card": {"title": "Q2 营收比 Q1 多一半", "description": "单位：万元"}, "source": "2026 年财务报表"}
 ```
 
-The `chart` field takes `bar`, `hbar`, `stacked`, `line`, `area`, `pie` or `radar`. `card` gives the card's title and description, and `source` goes in its footer. The other fields are in the deck README. Add `"native": true` on a slide only when the user needs to edit the data in PowerPoint; it then loses the shadcn look.
+The `chart` field takes `bar`, `hbar`, `stacked`, `line`, `area`, `pie` or `radar`. `card` gives the card's title and description, and `source` goes in its footer. In a report the card becomes the figure frame, and a chart without `card.title`, or with one longer than a line, stops the build. The other fields are in the deck README. Add `"native": true` on a slide only when the user needs to edit the data in PowerPoint; it then loses the shadcn look.
 
 ## Colour variants
 

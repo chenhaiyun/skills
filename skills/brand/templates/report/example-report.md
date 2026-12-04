@@ -30,8 +30,8 @@ footer: 品牌色对比度检查
 {"chart": "hbar",
  "categories": ["松烟", "灰绿", "暗金", "蓝", "赭红", "灰"],
  "series": [{"name": "对白底的对比度", "values": [{{contrast:color.chart.0|#FFFFFF}}, {{contrast:color.chart.1|#FFFFFF}}, {{contrast:color.chart.2|#FFFFFF}}, {{contrast:color.chart.3|#FFFFFF}}, {{contrast:color.chart.4|#FFFFFF}}, {{contrast:color.chart.5|#FFFFFF}}]}],
- "highlight": 0, "labels": true,
- "card": {"title": "松烟对白底的对比度最高", "description": "六个图表色对白底，正文文字至少要 4.5:1"},
+ "labels": true, "threshold": {"value": 4.5, "label": "正文 4.5:1"},
+ "card": {"title": "只有松烟和蓝能在白底上写正文", "description": "六个图表色对白底的对比度"},
  "source": "按 WCAG 2.1 的相对亮度公式计算"}
 ```
 
@@ -42,8 +42,10 @@ footer: 品牌色对比度检查
 ```chart
 {"chart": "line", "categories": ["50", "100", "200", "300", "400", "500", "600", "700", "800", "900"],
  "series": [{"name": "对白底的对比度", "values": [{{contrast:color.primary-scale.50|#FFFFFF}}, {{contrast:color.primary-scale.100|#FFFFFF}}, {{contrast:color.primary-scale.200|#FFFFFF}}, {{contrast:color.primary-scale.300|#FFFFFF}}, {{contrast:color.primary-scale.400|#FFFFFF}}, {{contrast:color.primary-scale.500|#FFFFFF}}, {{contrast:color.primary-scale.600|#FFFFFF}}, {{contrast:color.primary-scale.700|#FFFFFF}}, {{contrast:color.primary-scale.800|#FFFFFF}}, {{contrast:color.primary-scale.900|#FFFFFF}}]}],
- "yAxis": true,
- "card": {"title": "主色色阶越深对白底的对比度越高", "description": "色阶 50 到 900"},
+ "yAxis": true, "threshold": {"value": 4.5, "label": "正文 4.5:1"},
+ "note": {"at": 4, "text": "400 是第一个过线的"},
+ "card": {"title": "主色色阶从 400 起能写小字", "description": "色阶 50 到 900 对白底的对比度"},
+ "conclusion": "50 到 300 只用作底色，比如表头和提示框",
  "source": "按 WCAG 2.1 的相对亮度公式计算"}
 ```
 
@@ -61,13 +63,14 @@ footer: 品牌色对比度检查
 
 # 怎么用到文档里
 
-PPT、HTML 和 PDF 都从同一份 token 取色，所以只要按上面的结论选颜色，三种格式的效果是一致的。图表写在标记为 `chart` 的代码块里。上面的柱状图去掉四个类别以后是这样：
+PPT、HTML 和 PDF 都从同一份 token 取色，所以只要按上面的结论选颜色，三种格式的效果是一致的。图表写在标记为 `chart` 的代码块里。`card.title` 写这张图的结论，`threshold` 画阈值线，`note` 在重点上写一句标注。上面的柱状图去掉四个类别以后是这样：
 
 ```json
 {"chart": "hbar",
  "categories": ["松烟", "灰绿"],
  "series": [{"name": "对白底的对比度", "values": [9.6, 3.6]}],
- "highlight": 0, "labels": true}
+ "labels": true, "threshold": {"value": 4.5, "label": "正文 4.5:1"},
+ "card": {"title": "只有松烟能在白底上写正文"}}
 ```
 
 改品牌色时，先改 `tokens.json`，再运行 `build_all.sh`。这份报告和品牌规范里的数值会一起更新。

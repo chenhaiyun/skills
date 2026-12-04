@@ -21,6 +21,11 @@
  *   figure?: string                      CardFooter figure number in mono, e.g. 图 2 (set by the report builder)
  *   stacked?, horizontal? (bar), labels? (value labels), unit? ("%"), yAxis? (show value axis)
  *   highlight?: "last" | number          single-series bar: emphasise one bar, mute the rest
+ *   threshold?: { value, label? }        a dashed reference line across the value axis (bar, line, area);
+ *                                        a single-series bar chart with no highlight mutes the bars below it
+ *   note?: { at: "last" | number, text } the one annotation of the finding, on series 1's value at `at`;
+ *                                        on a single-series bar chart it also highlights that bar
+ *   conclusion?: string                  report figures: the band at the bottom of the panel
  *   donut? (pie, default true), center?: { value, label } (donut centre text)
  *
  * Each chart type follows the official block named next to it, prop for prop. The deliberate
@@ -34,6 +39,10 @@
  *   - area charts are not stacked (chart-area-gradient stacks its two series; stacking would change
  *     what the reader compares)
  *   - several series always get a legend, since PDF and PPT have no tooltip
+ *   - in a report (spec.figure is set) the card is a figure (guidelines.md, 配图框架): the card's header
+ *     becomes a centred title on a tint canvas, the chart sits on a white panel with the conclusion band,
+ *     and the footer is the figure caption. Decks keep the block's card, since a slide has its own title.
+ *   - threshold and note use Recharts' ReferenceLine and ReferenceDot, which the blocks don't show
  */
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -54,6 +63,8 @@ import {
   PolarGrid,
   Radar,
   RadarChart,
+  ReferenceDot,
+  ReferenceLine,
   XAxis,
   YAxis,
 } from "recharts"
@@ -82,6 +93,9 @@ export type ChartSpec = {
   unit?: string
   yAxis?: boolean
   highlight?: "last" | number
+  threshold?: { value: number; label?: string }
+  note?: { at: "last" | number; text: string }
+  conclusion?: string
   donut?: boolean
   center?: { value: string; label?: string }
 }
@@ -114,8 +128,42 @@ function useSeries(spec: ChartSpec) {
   }, [spec])
 }
 
+/** In a report: the same frame as figures.py draws, so charts and SVG figures read as one set. */
+function FigureCard({ spec, children }: { spec: ChartSpec; children: React.ReactNode }) {
+  const { title, description } = spec.card ?? {}
+  return (
+    <Card className="mq-figure-card h-full gap-0 py-0 text-[1em]">
+      <div className="mq-fig-canvas flex min-h-0 flex-1 flex-col px-[1.35em] pb-[1.35em]">
+        {title || description ? (
+          <div className="flex flex-col items-center gap-[0.15em] pt-[0.95em] pb-[0.8em] text-center">
+            {title && <div className="mq-fig-title text-[1.8em] leading-tight font-bold text-foreground">{title}</div>}
+            {description && <div className="text-foreground">{description}</div>}
+          </div>
+        ) : (
+          <div className="pt-[1.35em]" />
+        )}
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[0.9em] bg-card">
+          <div className="min-h-0 flex-1 p-[1.2em]">{children}</div>
+          {spec.conclusion && (
+            <div className="mq-fig-band px-[1em] py-[0.75em] text-center text-[1.15em] leading-snug font-semibold text-foreground">
+              {spec.conclusion}
+            </div>
+          )}
+        </div>
+      </div>
+      {(spec.source || spec.figure) && (
+        <div className="border-t px-[1.15em] py-[0.75em] text-[0.85em] leading-snug text-muted-foreground">
+          {spec.figure && <span className="mr-[0.8em] font-mono font-medium text-foreground">{spec.figure}</span>}
+          {spec.source && <>来源：{spec.source}</>}
+        </div>
+      )}
+    </Card>
+  )
+}
+
 /** The block's <Card>: header from spec.card, footer from spec.figure and spec.source, the chart in between. */
 function ChartCard({ spec, children }: { spec: ChartSpec; children: React.ReactNode }) {
+  if (spec.figure) return <FigureCard spec={spec}>{children}</FigureCard>
   const round = spec.type === "pie" || spec.type === "radar"  // centred header, as in the pie/radar blocks
   const { title, description } = spec.card ?? {}
   return (
@@ -145,6 +193,66 @@ function labelWidth(categories: string[], px: number) {
   return Math.ceil(em * px)
 }
 
+type Box = { x?: number; y?: number; width?: number; height?: number }
+
+/** The note's text beside its point: right of a horizontal bar, else above it, anchored away from the plot's edges. */
+function NoteLabel({ viewBox, text, place, gap }: { viewBox?: Box; text: string; place: "right" | "start" | "middle" | "end"; gap: number }) {
+  const { x = 0, y = 0, width = 0, height = 0 } = viewBox ?? {}
+  if (place === "right") {
+    return (
+      <text x={x + width + gap} y={y + height / 2} dominantBaseline="middle" className="mq-note">
+        {text}
+      </text>
+    )
+  }
+  return (
+    <text x={x + width / 2} y={y - gap} textAnchor={place} className="mq-note">
+      {text}
+    </text>
+  )
+}
+
+/** The threshold line and the note, as children of a cartesian chart. `horizontal`: values run along x. */
+function annotations(spec: ChartSpec, data: Record<string, string | number>[], horizontal: boolean, dot: boolean, labelGap: number) {
+  const out: React.ReactNode[] = []
+  const th = spec.threshold
+  if (th) {
+    const at = horizontal ? { x: th.value } : { y: th.value }
+    out.push(
+      <ReferenceLine
+        key="threshold"
+        {...at}
+        stroke="var(--foreground)"
+        strokeDasharray="4 4"
+        ifOverflow="extendDomain"
+        label={th.label ? { value: th.label, position: horizontal ? "top" : "right", className: "mq-ref fill-foreground" } : undefined}
+      />
+    )
+  }
+  const note = spec.note
+  if (note) {
+    const i = note.at === "last" ? data.length - 1 : note.at
+    const cat = data[i].category
+    const v = data[i].s0
+    const at = horizontal ? { x: v, y: cat } : { x: cat, y: v }
+    const third = data.length / 3
+    const place = horizontal ? "right" : i < third ? "start" : i >= data.length - third ? "end" : "middle"
+    out.push(
+      <ReferenceDot
+        key="note"
+        {...at}
+        r={dot ? 6 : 0}
+        fill="var(--mq-primary)"
+        stroke="var(--card)"
+        strokeWidth={2}
+        ifOverflow="extendDomain"
+        label={<NoteLabel text={note.text} place={place} gap={labelGap} />}
+      />
+    )
+  }
+  return out
+}
+
 function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
   const animate = !window.MQ_STATIC && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
   const { config, data, keys } = useSeries(spec)
@@ -154,15 +262,20 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
   const fill = "aspect-auto h-full w-full"
   const legend = multi ? <ChartLegend content={<ChartLegendContent />} /> : null
   const side = Math.max(12, labelWidth(spec.categories, fontPx) / 2 + 4)
+  // a threshold label sits right of the plot (left of nothing); value labels and notes need room past the bar ends
+  const thRoom = spec.threshold?.label ? labelWidth([spec.threshold.label], fontPx) + 10 : 0
+  const valueRoom = labelWidth(spec.series.flatMap((s) => s.values.map((v) => fmt(v))), fontPx) + 8
   const valueAxis = spec.yAxis ? (
     <YAxis tickLine={false} axisLine={false} tickMargin={8} width={44} tickFormatter={fmt} />
   ) : null
 
   if (spec.type === "bar") {
     // chart-bar-default / -label / -multiple / -stacked / -horizontal; highlight colours cells like chart-bar-mixed
-    const hi =
-      spec.highlight === "last" ? data.length - 1 : typeof spec.highlight === "number" ? spec.highlight : null
+    const mark = spec.highlight ?? spec.note?.at
+    const hi = mark === "last" ? data.length - 1 : typeof mark === "number" ? mark : null
     const horizontal = !!spec.horizontal
+    const noteRoom = spec.note ? labelWidth([spec.note.text], fontPx) + 12 : 0
+    const noteGap = spec.labels ? valueRoom + 8 : 10
     const corner = horizontal ? 5 : multi ? 4 : 8
     const stackRadius = (j: number): number | [number, number, number, number] => {
       if (j === keys.length - 1) return horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]
@@ -175,7 +288,11 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
           accessibilityLayer
           data={data}
           layout={horizontal ? "vertical" : "horizontal"}
-          margin={horizontal ? { left: 0, right: spec.labels ? 40 : 0 } : spec.labels ? { top: 20 } : undefined}
+          margin={
+            horizontal
+              ? { left: 0, right: (spec.labels ? Math.max(40, valueRoom) : 0) + (spec.note ? noteRoom + noteGap - 8 : 0), top: spec.threshold?.label ? 22 : 0 }
+              : { top: spec.note ? 20 + fontPx * 1.6 : spec.labels ? 20 : 5, right: thRoom || 5 }
+          }
         >
           {!horizontal && <CartesianGrid vertical={false} />}
           {horizontal ? (
@@ -201,6 +318,7 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
             content={<ChartTooltipContent hideLabel={!multi || spec.stacked} indicator={multi && !spec.stacked ? "dashed" : "dot"} />}
           />
           {legend}
+          {annotations(spec, data, horizontal, false, horizontal ? noteGap : spec.labels ? 30 : 10)}
           {keys.map((k, j) => (
             <Bar
               key={k}
@@ -212,6 +330,10 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
             >
               {hi !== null && !multi &&
                 data.map((_, i) => <Cell key={i} fill={i === hi ? `var(--color-${k})` : "var(--chart-muted)"} />)}
+              {hi === null && !multi && spec.threshold &&
+                spec.series[0].values.map((v, i) => (
+                  <Cell key={i} fill={v >= spec.threshold!.value ? `var(--color-${k})` : "var(--chart-muted)"} />
+                ))}
               {spec.labels && (!spec.stacked || j === keys.length - 1) && (
                 <LabelList
                   dataKey={k}
@@ -232,7 +354,11 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
     // single series: chart-line-dots (+ chart-line-label); several: chart-line-multiple
     return (
       <ChartContainer config={config} className={fill}>
-        <LineChart accessibilityLayer data={data} margin={{ top: spec.labels ? 20 : 5, left: side, right: side }}>
+        <LineChart
+          accessibilityLayer
+          data={data}
+          margin={{ top: spec.note ? 20 + fontPx * 1.6 : spec.labels ? 20 : 5, left: side, right: side + thRoom }}
+        >
           <CartesianGrid vertical={false} />
           <XAxis dataKey="category" tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd" />
           {valueAxis}
@@ -241,6 +367,7 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
             content={<ChartTooltipContent hideLabel={!multi} indicator={spec.labels && !multi ? "line" : "dot"} />}
           />
           {legend}
+          {annotations(spec, data, false, true, spec.labels ? 30 : 16)}
           {keys.map((k, j) => (
             <Line
               key={k}
@@ -266,12 +393,13 @@ function MQChart({ spec, fontPx }: { spec: ChartSpec; fontPx: number }) {
     // chart-area-gradient
     return (
       <ChartContainer config={config} className={fill}>
-        <AreaChart accessibilityLayer data={data} margin={{ left: side, right: side }}>
+        <AreaChart accessibilityLayer data={data} margin={{ top: spec.note ? 20 + fontPx * 1.6 : 5, left: side, right: side + thRoom }}>
           <CartesianGrid vertical={false} />
           <XAxis dataKey="category" tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd" />
           {valueAxis}
           <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
           {legend}
+          {annotations(spec, data, false, true, 12)}
           <defs>
             {keys.map((k) => (
               <linearGradient key={k} id={`${uid}-${k}`} x1="0" y1="0" x2="0" y2="1">
