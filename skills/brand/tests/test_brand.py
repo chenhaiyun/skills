@@ -501,6 +501,24 @@ class Motif(unittest.TestCase):
             motif.shapes("t", 0, 10)
 
 
+class RenderFence(unittest.TestCase):
+    def test_only_data_and_files_in_the_allowed_folders_load(self):
+        with tempfile.TemporaryDirectory() as td:
+            doc = Path(td) / "doc"
+            doc.mkdir()
+            (doc / "a.png").write_bytes(png())
+            (Path(td) / "secret.txt").write_text("x")
+            (doc / "link.txt").symlink_to(Path(td) / "secret.txt")
+            ok = [doc.resolve(), BRAND.resolve()]
+            self.assertTrue(htmlkit.may_load((doc / "a.png").as_uri(), ok))
+            self.assertTrue(htmlkit.may_load((BRAND / "fonts" / "Inter-Regular.ttf").as_uri(), ok))
+            self.assertTrue(htmlkit.may_load("data:image/png;base64,AAAA", ok))
+            for url in ((Path(td) / "secret.txt").as_uri(), (doc / "link.txt").as_uri(), f"file://{doc}/../secret.txt",
+                        "http://127.0.0.1:8000/x.png", "https://example.com/a.png", "http://169.254.169.254/latest/",
+                        "ftp://x/y", "chrome://version"):
+                self.assertFalse(htmlkit.may_load(url, ok), url)
+
+
 class FigureSamples(unittest.TestCase):
     def test_committed_samples_match_tokens(self):
         import figures

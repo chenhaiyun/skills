@@ -38,6 +38,61 @@ def chromium() -> str:
     raise SystemExit("Chromium not found; install it or add it to PATH.")
 
 
+def launch(pw):
+    """Chromium with its sandbox on (Playwright turns it off unless asked).
+
+    The pages it renders carry HTML that came with a document, so it never runs without the sandbox:
+    when the sandbox can't start, the build stops instead of falling back.
+    """
+    try:
+        return pw.chromium.launch(executable_path=chromium(), chromium_sandbox=True)
+    except Exception as e:  # Playwright raises its own Error; keep the browser's reason
+        reason = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
+        raise SystemExit(
+            f"Chromium did not start with its sandbox: {reason}\n  The toolkit renders documents only inside the "
+            "sandbox. On Ubuntu 23.10 and later AppArmor can block it; see https://chromium.googlesource.com/chromium/"
+            "src/+/main/docs/security/apparmor-userns-restrictions.md") from None
+
+
+def may_load(url: str, allowed: list[Path]) -> bool:
+    """data:, blob: and about: URLs, and file:// URLs of files under one of `allowed` (resolved folders)."""
+    from urllib.parse import unquote, urlparse
+
+    if url.startswith(("data:", "blob:", "about:")):
+        return True
+    if not url.startswith("file:"):
+        return False
+    f = Path(unquote(urlparse(url).path)).resolve()  # resolves .. and symlinks before the check
+    return any(f.is_relative_to(r) for r in allowed)
+
+
+def fence(pg, *roots: Path):
+    """Let `pg` load only data:, blob: and about: URLs and files under `roots` or the skill folder.
+
+    A document's HTML passes through to the page, so without this an <iframe>, <object> or CSS url()
+    could print a private file into the PDF or send a request out while it builds. Every other request
+    is aborted; call the returned function after loading to stop the build if anything was.
+    """
+    allowed = [Path(r).resolve() for r in roots] + [BRAND.resolve()]
+    blocked: list[str] = []
+
+    def handle(route):
+        url = route.request.url
+        if may_load(url, allowed):
+            return route.continue_()
+        blocked.append(url)
+        return route.abort()
+
+    pg.route("**/*", handle)
+
+    def check(where: str) -> None:
+        if blocked:
+            shown = "\n  ".join(dict.fromkeys(u[:160] for u in blocked))
+            raise SystemExit(f"{where}: the page tried to load something outside the document's folder\n  {shown}\n"
+                             "  Images and files must be in the source's folder; the build reaches no network.")
+    return check
+
+
 # ------------------------------------------------------------------ charts
 # chart -> the renderer's type and flags (mq-charts.tsx ChartSpec)
 CHART_KINDS = {"bar": {"type": "bar"}, "hbar": {"type": "bar", "horizontal": True},
@@ -333,9 +388,10 @@ class ChartRenderer:
 
         self._cm = sync_playwright()
         pw = self._cm.__enter__()
-        self._browser = pw.chromium.launch(executable_path=chromium())
+        self._browser = launch(pw)
         self._page = self._browser.new_page(device_scale_factor=self.scale)
         self._tmp = Path(tempfile.mkdtemp(prefix="mq-charts-"))
+        self._fenced = fence(self._page, self._tmp)
         style = (f"<style>html,body{{margin:0;background:transparent}}"
                  f".mq-chart{{font-size:{self.font_px}px}}</style>")
         host = self._tmp / "host.html"
@@ -364,6 +420,7 @@ class ChartRenderer:
         )
         _chart_errors(self._page)
         self._page.locator("#stage [data-mq-chart]").screenshot(path=str(out), omit_background=True)
+        self._fenced(where)
         return out
 
     def close(self):

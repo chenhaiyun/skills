@@ -10,7 +10,7 @@ from pathlib import Path
 
 import motif
 from brandlib import BRAND, contrast, load_tokens, logo_dir
-from htmlkit import chart_slot, chromium, hl, page, strip_hl, wait_for_charts
+from htmlkit import chart_slot, fence, hl, launch, page, strip_hl, wait_for_charts
 
 DECK_CSS = BRAND / "templates" / "deck" / "deck.css"
 T = load_tokens()
@@ -222,11 +222,13 @@ def build(spec: dict, out_base: Path, formats: set[str]) -> list[Path]:
         with tempfile.TemporaryDirectory() as td, sync_playwright() as pw:
             src = Path(td) / "deck.html"
             src.write_text(doc, encoding="utf-8")
-            browser = pw.chromium.launch(executable_path=chromium())
+            browser = launch(pw)
             pg = browser.new_page(viewport={"width": 1280, "height": 720})
             pg.emulate_media(media="print")
+            fenced = fence(pg, Path(td))
             pg.goto(src.as_uri())
             wait_for_charts(pg)
+            fenced(p.name)
             pg.pdf(path=str(p), width="1280px", height="720px", print_background=True, prefer_css_page_size=True)
             browser.close()
         written.append(p)

@@ -27,6 +27,8 @@ The cover graphic is drawn from the title (scripts/motif.py): the same title giv
 
 Build only sources you trust: HTML inside the Markdown (needed for blocks such as .stats) is
 copied into the output as written, scripts included. Images must be files in the report's folder.
+Pages render in Chromium with its sandbox on, and may load only data: URLs and files in the report's
+folder and the skill: any other file or network request stops the build.
 The build opens the web page and the PDF and stops when a block is wider than its column.
 
 Token placeholders anywhere in the file, filled from tokens.json at build time:
@@ -46,7 +48,7 @@ import markdown
 
 import motif
 from brandlib import BRAND, load_tokens, logo_dir, token_placeholders, width
-from htmlkit import chart_slot, check_overflow, chromium, hl, page, strip_hl, wait_for_charts
+from htmlkit import chart_slot, check_overflow, fence, hl, launch, page, strip_hl, wait_for_charts
 
 REPORT_CSS = BRAND / "templates" / "report" / "report.css"
 TITLE_WIDTH = 56  # a chart figure's title on one line: about 28 Chinese characters fit the PDF column and the web card
@@ -325,30 +327,32 @@ def build(md_path: Path, out_base: Path, formats: set[str], cover: str = "light"
         p = Path(f"{out_base}.html")
         p.write_text(web_page(meta, body, cover, charts), encoding="utf-8")
         try:
-            _check_web(p)
+            _check_web(p, md_path.parent)
         except BaseException:
             p.unlink()  # a page that fails the check (or times out) is not left behind looking finished
             raise
         written.append(p)
     if "pdf" in formats:
-        written.append(_pdf(meta, body, charts, cover, Path(f"{out_base}.pdf")))
+        written.append(_pdf(meta, body, charts, cover, Path(f"{out_base}.pdf"), md_path.parent))
     return written
 
 
-def _check_web(p: Path) -> None:
+def _check_web(p: Path, base: Path) -> None:
     """Open the web page at a desktop width; stop if a chart fails or a block sticks out of its column."""
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=chromium())
+        browser = launch(pw)
         pg = browser.new_page(viewport={"width": 1280, "height": 900})
+        fenced = fence(pg, p.parent, base)
         pg.goto(p.resolve().as_uri())
         wait_for_charts(pg)
+        fenced(f"{p.name} (web)")
         check_overflow(pg, f"{p.name} (web, 1280 px)")
         browser.close()
 
 
-def _pdf(meta: dict, body: str, charts: bool, cover: str, out: Path) -> Path:
+def _pdf(meta: dict, body: str, charts: bool, cover: str, out: Path, base: Path) -> Path:
     from playwright.sync_api import sync_playwright
     from pypdf import PdfReader, PdfWriter
 
@@ -356,17 +360,19 @@ def _pdf(meta: dict, body: str, charts: bool, cover: str, out: Path) -> Path:
     title = meta.get("title", "")
     with tempfile.TemporaryDirectory() as td, sync_playwright() as pw:
         tdp = Path(td)
-        browser = pw.chromium.launch(executable_path=chromium())
+        browser = launch(pw)
         # lay out at the printed column width (A4 210mm - 2 x 22mm margins = 166mm = 627px) so charts
         # measure the same width they will print at; print media applies the mm-based sizes
         pg = browser.new_page(viewport={"width": 627, "height": 1000})
         pg.emulate_media(media="print")
+        fenced = fence(pg, tdp, base)
 
         def to_pdf(doc: str, name: str, **kw) -> Path:
             src = tdp / f"{name}.html"
             src.write_text(doc, encoding="utf-8")
             pg.goto(src.as_uri())
             wait_for_charts(pg)
+            fenced(f"{out.name} (PDF)")
             check_overflow(pg, f"{out.name} (PDF page column)")
             dst = tdp / f"{name}.pdf"
             pg.pdf(path=str(dst), format="A4", print_background=True, **kw)
