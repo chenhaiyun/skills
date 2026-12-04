@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { classify, fileKey, machineName, notWhatItSays, sniff, viewUrl, walk } from "../lib/rules.mjs";
+import { classify, fileKey, holdsSecret, machineName, notWhatItSays, sniff, viewUrl, walk } from "../lib/rules.mjs";
 
 test("classify maps extensions to types", () => {
   assert.deepEqual(classify("/a/Report.HTML"), { ext: "html", type: "html" });
@@ -171,6 +171,33 @@ test("notWhatItSays: a stand-in full of zeros is skipped, real files and text ty
     assert.equal(await w("a.svg", "<svg/>"), null);
     assert.equal(await w("a.md", "# hi"), null);
     assert.equal(await notWhatItSays(path.join(dir, "gone.pdf"), { type: "pdf", ext: "pdf" }), null);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("holdsSecret: text artifacts with a credential in them, by kind; binaries and clean text pass", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".rules-secret-"));
+  try {
+    // built from pieces so this file doesn't look like it holds them
+    const cases = {
+      "a.md": ["AWS access key", "key id " + "AKIA" + "Z7Q3RX5MLV2KD8WN"],
+      "b.html": ["private key", "<pre>-----BEGIN " + "OPENSSH PRIVATE KEY-----\n" + "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB" + "</pre>"],
+      "c.svg": ["GitHub token", "<svg><text>" + "ghp_" + "a".repeat(36) + "</text></svg>"],
+      "d.md": ["AWS secret key", "aws_secret_access_key = " + "Hq3vZ8mWpL2xN7rT4kD9" + "sB6yF1cJ5gA0eU3oV8iQ"],
+      "e.md": [null, "AKIA is how AWS key ids start; sk-ant- is an Anthropic prefix."],
+      "f.md": [null, "the docs' example: " + "AKIA" + "IOSFODNN7EXAMPLE, and a placeholder -----BEGIN " + "PRIVATE KEY-----\n(PEM 格式私钥内容)"],
+      "g.md": ["GitHub token", "x".repeat(1024 * 1024 - 20) + " ghp_" + "b".repeat(36)], // across the first chunk's end
+      "h.md": ["private key", "-----BEGIN " + "RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0A1B\n\n" + "MIIEowIBAAKCAQEA1x2y3z4w5v6u7t8s9r0q1p2o3n4m5l6k7j8i9h"],
+      "i.md": ["AWS access key", "AKIA" + "QX7EXAMPLEZ2R9KM"], // has EXAMPLE in it, but isn't AWS's documented one
+    };
+    for (const [name, [want, text]] of Object.entries(cases)) {
+      await fs.writeFile(path.join(dir, name), text);
+      assert.equal(await holdsSecret(path.join(dir, name), path.extname(name).slice(1)), want, name);
+    }
+    await fs.writeFile(path.join(dir, "f.png"), "AKIA" + "IOSFODNN7EXAMPLE");
+    assert.equal(await holdsSecret(path.join(dir, "f.png"), "png"), null);
+    assert.equal(await holdsSecret(path.join(dir, "gone.md"), "md"), null);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

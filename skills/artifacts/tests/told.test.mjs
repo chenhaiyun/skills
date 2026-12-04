@@ -61,7 +61,8 @@ test("Told: replies and file-writing tools count; tool calls that only read don'
     await fs.writeFile(bad, jsonl([say("/tmp/bad/x.md", now)]));
     if (process.getuid?.() !== 0) await fs.chmod(bad, 0o000);
     const errors = [];
-    const told = new Told({ home, log: (m) => errors.push(m) });
+    const fresh = () => now; // every named file here was made during its session; the test below covers old ones
+    const told = new Told({ home, log: (m) => errors.push(m), mtimeOf: fresh });
     // a refresh started while one runs waits for it
     const first = told.refresh();
     await told.refresh();
@@ -85,12 +86,97 @@ test("Told: replies and file-writing tools count; tool calls that only read don'
     assert.ok(told.has("/tmp/late/v2.html"));
 
     // a path counts for maxAgeMs after it was told
-    const later = new Told({ home, now: () => now + 2 * 86400e3 });
+    const later = new Told({ home, now: () => now + 2 * 86400e3, mtimeOf: fresh });
     await later.refresh();
     assert.ok(!later.has("/work/demo/out/report.html"));
-    const wide = new Told({ home, maxAgeMs: 10 * 86400e3 });
+    const wide = new Told({ home, maxAgeMs: 10 * 86400e3, mtimeOf: () => now - 3 * 86400e3 });
     await wide.refresh();
     assert.ok(wide.has("/tmp/old/report.md"));
+  } finally {
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});
+
+test("Told: a file a reply only names counts when it changed after its session started", async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), ".told-test-"));
+  try {
+    const now = Date.now();
+    const log = path.join(home, ".claude/projects/-work-demo/s1.jsonl");
+    await fs.mkdir(path.dirname(log), { recursive: true });
+    await fs.writeFile(log, jsonl([
+      { type: "user", timestamp: ts(now - 60e3), message: { role: "user", content: "帮我看下 /tmp/me/statement.pdf，再出个报告" } },
+      say("已读取 /tmp/me/statement.pdf。扫描件都在 /tmp/scans/ 里。报告写好了：/tmp/r/report.pdf", now - 10e3),
+      tool("Write", { file_path: "/tmp/r/notes.md", content: "x" }, now - 9e3),
+    ]));
+    const mtimes = {
+      "/tmp/me/statement.pdf": now - 30 * 86400e3, // the user's own file, from before the session
+      "/tmp/scans/a.pdf": now - 2 * 86400e3,
+      "/tmp/scans/new.png": now - 20e3, // made during the session
+      "/tmp/r/report.pdf": now - 15e3,
+      "/tmp/r/notes.md": now - 90 * 86400e3, // written with Write: counts whatever its mtime says
+    };
+    const told = new Told({ home, mtimeOf: (p) => mtimes[p] });
+    await told.refresh();
+    for (const p of ["/tmp/scans/new.png", "/tmp/r/report.pdf", "/tmp/r/notes.md"]) assert.ok(told.has(p), p);
+    for (const p of ["/tmp/me/statement.pdf", "/tmp/scans/a.pdf", "/tmp/scans/gone.pdf"]) assert.ok(!told.has(p), p);
+  } finally {
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});
+
+test("Told: in a long session, a file the user's own message pointed at stays theirs", async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), ".told-test-"));
+  try {
+    const now = Date.now();
+    const log = path.join(home, ".claude/projects/-work-demo/long.jsonl");
+    await fs.mkdir(path.dirname(log), { recursive: true });
+    await fs.writeFile(log, jsonl([
+      { type: "user", timestamp: ts(now - 3 * 86400e3), message: { role: "user", content: "开始" } }, // open for 3 days
+      { type: "user", timestamp: ts(now - 3600e3), message: { role: "user", content: [{ type: "text", text: "帮我看下 /tmp/dl/statement.pdf，改好放 /tmp/dl/fixed.pdf" }] } },
+      // a tool result quoting a path is not the user's words
+      { type: "user", timestamp: ts(now - 3500e3), message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "/tmp/dl/out.pdf" }] } },
+      say("看过了 /tmp/dl/statement.pdf。新版在 /tmp/dl/fixed.pdf，另附 /tmp/dl/out.pdf", now - 60e3),
+    ]));
+    const cxlog = path.join(home, ".codex/sessions/2026/12/01/rollout-2026-12-01T00-00-00-y.jsonl");
+    await fs.mkdir(path.dirname(cxlog), { recursive: true });
+    await fs.writeFile(cxlog, jsonl([
+      cx("session_meta", { id: "y", cwd: "/work/cx" }, now - 2 * 86400e3),
+      cx("response_item", { type: "message", role: "user", content: [{ type: "input_text", text: "读一下 /tmp/cx/scan.png" }] }, now - 1800e3),
+      cx("response_item", { type: "message", role: "assistant", content: [{ type: "output_text", text: "/tmp/cx/scan.png 读完了" }] }, now - 60e3),
+    ]));
+    const mtimes = {
+      "/tmp/dl/statement.pdf": now - 2 * 3600e3, // downloaded mid-session, before the user asked
+      "/tmp/dl/fixed.pdf": now - 120e3, // named by the user too, but made after they asked
+      "/tmp/dl/out.pdf": now - 90e3,
+      "/tmp/cx/scan.png": now - 7200e3,
+    };
+    const told = new Told({ home, mtimeOf: (p) => mtimes[p] });
+    await told.refresh();
+    for (const p of ["/tmp/dl/fixed.pdf", "/tmp/dl/out.pdf"]) assert.ok(told.has(p), p);
+    for (const p of ["/tmp/dl/statement.pdf", "/tmp/cx/scan.png"]) assert.ok(!told.has(p), p);
+  } finally {
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});
+
+test("Told: a folder the user named covers what's below it, and their words outlive maxAgeMs while the log is read", async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), ".told-test-"));
+  try {
+    const now = Date.now();
+    const log = path.join(home, ".claude/projects/-work-demo/open.jsonl");
+    await fs.mkdir(path.dirname(log), { recursive: true });
+    await fs.writeFile(log, jsonl([
+      { type: "user", timestamp: ts(now - 10 * 86400e3), message: { role: "user", content: "开始" } }, // open 10 days
+      { type: "user", timestamp: ts(now - 5 * 86400e3), message: { role: "user", content: "扫描件都在 /tmp/scans/ 下" } },
+      // a line holding both the user's text and a tool result still counts for the text
+      { type: "user", timestamp: ts(now - 3 * 86400e3), message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "ok" }, { type: "text", text: "还有 /tmp/old/notes.pdf" }] } },
+      say("整理好了：/tmp/scans/2026/a.pdf 和 /tmp/old/notes.pdf", now - 60e3),
+    ]));
+    // after the session started, before the user's words: theirs, though named five days ago (past maxAgeMs)
+    const mtimes = { "/tmp/scans/2026/a.pdf": now - 6 * 86400e3, "/tmp/old/notes.pdf": now - 4 * 86400e3 };
+    const told = new Told({ home, mtimeOf: (p) => mtimes[p] });
+    await told.refresh();
+    for (const p of Object.keys(mtimes)) assert.ok(!told.has(p), p);
   } finally {
     await fs.rm(home, { recursive: true, force: true });
   }

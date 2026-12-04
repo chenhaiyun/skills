@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { CONFIG_PATH, HOME, RUNTIME_DIR, installRoots, loadConfig, readConfig, writeConfig } from "../lib/config.mjs";
 import { hasPicture } from "../lib/media.mjs";
-import { classify, fileKey, machineName, notMadeHere, notWhatItSays, viewUrl, walk } from "../lib/rules.mjs";
+import { classify, fileKey, holdsSecret, machineName, notMadeHere, notWhatItSays, viewUrl, walk } from "../lib/rules.mjs";
 
 const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVICE = "artifacts";
@@ -76,15 +76,31 @@ async function askPassword() {
 }
 
 function cfnDeploy(stack, region, params) {
-  const overrides = Object.entries(params).map(([k, v]) => `${k}=${v}`);
-  const r = spawnSync("aws", [
-    "cloudformation", "deploy", "--region", region, "--stack-name", stack,
-    "--template-file", path.join(SKILL_DIR, "infra", "template.yaml"),
-    "--capabilities", "CAPABILITY_IAM", "--no-fail-on-empty-changeset",
-    ...(overrides.length ? ["--parameter-overrides", ...overrides] : []),
-  ], { stdio: "inherit" });
+  // The values (the password hash, the session key) go in a file only this user can read, not on the
+  // command line, where any user on the machine sees them in `ps`.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), ".artifacts-deploy-"));
+  const file = path.join(dir, "parameters.json");
+  let r;
+  // Ctrl-C reaches aws and us alike; with a listener Node waits for spawnSync to return, so `finally` still
+  // removes the file (without one it would exit at once and leave it behind)
+  const keep = () => {};
+  process.on("SIGINT", keep);
+  process.on("SIGTERM", keep);
+  try {
+    fs.writeFileSync(file, JSON.stringify(Object.entries(params).map(([k, v]) => `${k}=${v}`)), { mode: 0o600 });
+    r = spawnSync("aws", [
+      "cloudformation", "deploy", "--region", region, "--stack-name", stack,
+      "--template-file", path.join(SKILL_DIR, "infra", "template.yaml"),
+      "--capabilities", "CAPABILITY_IAM", "--no-fail-on-empty-changeset",
+      ...(Object.keys(params).length ? ["--parameter-overrides", `file://${file}`] : []),
+    ], { stdio: "inherit" });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    process.off("SIGINT", keep);
+    process.off("SIGTERM", keep);
+  }
   if (r.error) die(`aws: ${r.error.message}`);
-  // The arguments carry the password hash, so the failure message leaves them out.
+  if (r.signal) die(`aws stopped by ${r.signal}; nothing was left in ${os.tmpdir()}`);
   if (r.status !== 0) die(`stack ${stack} failed to deploy; its failed events:
   aws cloudformation describe-stack-events --region ${region} --stack-name ${stack} --query "StackEvents[?contains(ResourceStatus,'FAILED')].[LogicalResourceId,ResourceStatusReason]" --output text`);
 }
@@ -157,6 +173,12 @@ and if the bucket artifacts-<account>-${region} was left behind (it is retained)
   const params = {};
   if (values["password-file"]) params.PasswordHash = await hashSitePassword(fs.readFileSync(values["password-file"], "utf8").replace(/\r?\n$/, ""));
   else if (!before) params.PasswordHash = await hashSitePassword(await askPassword());
+  // A new session key with every new password (that logs every session out), and for a stack deployed
+  // before the key existed; otherwise CloudFormation keeps the one it has.
+  if (params.PasswordHash || !before?.parameters?.includes("SessionKey")) {
+    const { newSessionKey } = await import("../web/auth.mjs");
+    params.SessionKey = newSessionKey();
+  }
 
   let bucket = before?.BucketName;
   if (!bucket) {
@@ -419,6 +441,7 @@ async function cmdBackfill(args) {
     const why = await notMadeHere(f.path, kind.type, { inRepo: Boolean(git.repo), roots: cfg.roots });
     if (why) return why.startsWith("saved") ? "抓下来的网页" : "项目副本里的文件";
     if (await notWhatItSays(f.path, kind)) return "内容和扩展名对不上的";
+    if (await holdsSecret(f.path, kind.ext)) return "像是含有密钥的";
     if (kind.type === "video" && (await hasPicture(f.path).catch(() => true)) === false) return "只有声音的视频";
     const sha = await sha256(f.path);
     if (!prev && !inPage && shas.has(sha)) return "内容和别的文件重复";
