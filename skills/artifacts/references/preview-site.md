@@ -4,6 +4,17 @@ How to build a web page that lists files of mixed types (html, md, pdf, office, 
 
 Most rules come from a bug this site shipped and fixed. Each carries its reason, so you can judge a case it doesn't cover.
 
+Contents:
+
+- Shape
+- Untrusted content
+- Covers: the cover is the page
+- Preview page
+- Serving the bytes
+- Login
+- Hosting on AWS
+- Checking it in a browser
+
 ## Shape
 
 | Route | What it returns |

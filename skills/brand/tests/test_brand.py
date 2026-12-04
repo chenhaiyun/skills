@@ -121,6 +121,14 @@ class Placeholders(unittest.TestCase):
         for path, text in render_skill.rendered().items():
             self.assertEqual(path.read_text(encoding="utf-8"), text, f"{path.name} is stale: run scripts/build_all.sh")
 
+    def test_contents_list_skips_code_and_needs_front_matter(self):
+        import render_skill
+
+        src = "---\ntitle: t\n---\n\n# A\n## a1\n```sh\n# not a heading\n```\n# B\n"
+        self.assertIn("目录\n\n- A：a1\n- B\n\n# A", render_skill.with_contents(src))
+        with self.assertRaises(SystemExit):
+            render_skill.with_contents("# A\n")
+
     def test_guidelines_leave_no_placeholder(self):
         out = brandlib.token_placeholders((BRAND / "guidelines.md").read_text(encoding="utf-8"))
         self.assertNotIn("{{", out)
