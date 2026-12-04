@@ -160,7 +160,7 @@ def build_logos(t: dict) -> list[Path]:
 
 def export_pngs() -> None:
     """Rasterise SVGs with headless Chromium (transparent background)."""
-    from htmlkit import chromium
+    from htmlkit import fence, launch
     from playwright.sync_api import sync_playwright
 
     jobs = [  # (svg, png, height px)
@@ -177,8 +177,9 @@ def export_pngs() -> None:
     ]
     PNG.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=chromium())
+        browser = launch(pw)
         page = browser.new_page()
+        fenced = fence(page)
         for svg, png, h in jobs:
             src = (LOGO / svg).read_text(encoding="utf-8")
             html = (
@@ -189,6 +190,7 @@ def export_pngs() -> None:
             )
             page.set_content(html)
             page.locator("#x svg").screenshot(path=str(PNG / png), omit_background=True)
+            fenced.check(png)
         browser.close()
 
 

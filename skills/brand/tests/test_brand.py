@@ -501,6 +501,34 @@ class Motif(unittest.TestCase):
             motif.shapes("t", 0, 10)
 
 
+class RenderFence(unittest.TestCase):
+    def test_only_data_the_skill_and_the_linked_files_load(self):
+        with tempfile.TemporaryDirectory() as td:
+            doc = Path(td) / "doc"
+            doc.mkdir()
+            (doc / "a.png").write_bytes(png())
+            (doc / "notes.txt").write_text("x")  # next to the source, but not linked from it
+            (Path(td) / "secret.txt").write_text("x")
+            (doc / "link.png").symlink_to(Path(td) / "secret.txt")
+            folders, files = [BRAND.resolve()], {(doc / "a.png").resolve()}
+            self.assertTrue(htmlkit.may_load((doc / "a.png").as_uri(), folders, files))
+            self.assertTrue(htmlkit.may_load((BRAND / "fonts" / "Inter-Regular.ttf").as_uri(), folders, files))
+            self.assertTrue(htmlkit.may_load("data:image/png;base64,AAAA", folders, files))
+            for url in ((doc / "notes.txt").as_uri(), (Path(td) / "secret.txt").as_uri(), (doc / "link.png").as_uri(),
+                        f"file://{doc}/../secret.txt", "http://127.0.0.1:8000/x.png", "https://example.com/a.png",
+                        "http://169.254.169.254/latest/", "ws://127.0.0.1:1/x", "ftp://x/y", "chrome://version"):
+                self.assertFalse(htmlkit.may_load(url, folders, files), url)
+
+    def test_report_pages_may_load_only_the_images_the_source_links(self):
+        import report
+
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "img").mkdir()
+            (Path(td) / "img" / "a.png").write_bytes(png())
+            body, _ = report.body_html("![甲](img/a.png)\n", Path(td))
+            self.assertEqual(report.linked_files(body), {(Path(td) / "img" / "a.png").resolve()})
+
+
 class FigureSamples(unittest.TestCase):
     def test_committed_samples_match_tokens(self):
         import figures

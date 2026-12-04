@@ -27,6 +27,8 @@ The cover graphic is drawn from the title (scripts/motif.py): the same title giv
 
 Build only sources you trust: HTML inside the Markdown (needed for blocks such as .stats) is
 copied into the output as written, scripts included. Images must be files in the report's folder.
+Pages render in Chromium with its sandbox on and no network, and may load only data: URLs, the
+skill's files and the images the source links: any other file or request stops the build.
 The build opens the web page and the PDF and stops when a block is wider than its column.
 
 Token placeholders anywhere in the file, filled from tokens.json at build time:
@@ -46,7 +48,7 @@ import markdown
 
 import motif
 from brandlib import BRAND, load_tokens, logo_dir, token_placeholders, width
-from htmlkit import chart_slot, check_overflow, chromium, hl, page, strip_hl, wait_for_charts
+from htmlkit import chart_slot, check_overflow, fence, hl, launch, page, strip_hl, wait_for_charts
 
 REPORT_CSS = BRAND / "templates" / "report" / "report.css"
 TITLE_WIDTH = 56  # a chart figure's title on one line: about 28 Chinese characters fit the PDF column and the web card
@@ -319,6 +321,7 @@ def build(md_path: Path, out_base: Path, formats: set[str], cover: str = "light"
     meta, md_src = parse_front_matter(token_placeholders(md_path.read_text(encoding="utf-8")))
     wants_toc(meta)  # a bad value stops a PDF-only build too
     body, charts = body_html(md_src, md_path.parent)
+    images = linked_files(body)  # the only local files the rendered pages may load, besides the skill's
     out_base.parent.mkdir(parents=True, exist_ok=True)
     written = []
     if "html" in formats:
@@ -331,8 +334,20 @@ def build(md_path: Path, out_base: Path, formats: set[str], cover: str = "light"
             raise
         written.append(p)
     if "pdf" in formats:
-        written.append(_pdf(meta, body, charts, cover, Path(f"{out_base}.pdf")))
+        try:
+            written.append(_pdf(meta, body, charts, cover, Path(f"{out_base}.pdf"), images))
+        except BaseException:
+            for p in written:  # the web page of a source the PDF build refused is not left behind either
+                p.unlink(missing_ok=True)
+            raise
     return written
+
+
+def linked_files(body: str) -> set[Path]:
+    """The local files a report body links to: body_html has checked each one is an image in its folder."""
+    from urllib.parse import unquote, urlparse
+
+    return {Path(unquote(urlparse(u).path)).resolve() for u in re.findall(r'src="(file://[^"]+)"', body)}
 
 
 def _check_web(p: Path) -> None:
@@ -340,15 +355,16 @@ def _check_web(p: Path) -> None:
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=chromium())
+        browser = launch(pw)
         pg = browser.new_page(viewport={"width": 1280, "height": 900})
-        pg.goto(p.resolve().as_uri())
-        wait_for_charts(pg)
-        check_overflow(pg, f"{p.name} (web, 1280 px)")
+        with fence(pg, files=[p])(f"{p.name} (web)"):  # the web page inlines its images: nothing else to load
+            pg.goto(p.resolve().as_uri())
+            wait_for_charts(pg)
+            check_overflow(pg, f"{p.name} (web, 1280 px)")
         browser.close()
 
 
-def _pdf(meta: dict, body: str, charts: bool, cover: str, out: Path) -> Path:
+def _pdf(meta: dict, body: str, charts: bool, cover: str, out: Path, images: set[Path]) -> Path:
     from playwright.sync_api import sync_playwright
     from pypdf import PdfReader, PdfWriter
 
@@ -356,18 +372,20 @@ def _pdf(meta: dict, body: str, charts: bool, cover: str, out: Path) -> Path:
     title = meta.get("title", "")
     with tempfile.TemporaryDirectory() as td, sync_playwright() as pw:
         tdp = Path(td)
-        browser = pw.chromium.launch(executable_path=chromium())
+        browser = launch(pw)
         # lay out at the printed column width (A4 210mm - 2 x 22mm margins = 166mm = 627px) so charts
         # measure the same width they will print at; print media applies the mm-based sizes
         pg = browser.new_page(viewport={"width": 627, "height": 1000})
         pg.emulate_media(media="print")
+        fenced = fence(pg, tdp, files=images)
 
         def to_pdf(doc: str, name: str, **kw) -> Path:
             src = tdp / f"{name}.html"
             src.write_text(doc, encoding="utf-8")
-            pg.goto(src.as_uri())
-            wait_for_charts(pg)
-            check_overflow(pg, f"{out.name} (PDF page column)")
+            with fenced(f"{out.name} (PDF)"):
+                pg.goto(src.as_uri())
+                wait_for_charts(pg)
+                check_overflow(pg, f"{out.name} (PDF page column)")
             dst = tdp / f"{name}.pdf"
             pg.pdf(path=str(dst), format="A4", print_background=True, **kw)
             return dst
