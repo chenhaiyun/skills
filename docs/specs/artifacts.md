@@ -34,11 +34,12 @@
 ```
 开发机 A / B / C（每台一个 watcher）
   │ 1. 发现新文件或改动的文件，过滤规则见下
-  │ 2. pptx、docx、xlsx 用 soffice 转出 PDF 预览
+  │ 2. pptx、docx、xlsx 用 soffice 转出 PDF 预览；pdf 和 office 用 pdftoppm 把第一页转成封面图
   │ 3. 找到产生它的 agent 会话和那句需求
   │ 4. 调 Bedrock 生成标题、描述、标签
   ├──► S3  files/<机器>/<绝对路径>              原文件，版本控制
   ├──► S3  previews/<机器>/<绝对路径>.pdf       office 文件的 PDF 预览
+  ├──► S3  previews/<机器>/<绝对路径>.jpg       pdf、office 文件的封面（第一页）
   └──► S3  index/<机器>.json                    这台机器的索引，带 If-Match 条件写
 
 浏览器 ──► Web Function（密码登录）
@@ -104,6 +105,7 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
       "note": "",
       "excerpt": "正文前 2000 字",
       "preview": null,
+      "cover": null,
       "errors": []
     }
   }
@@ -153,7 +155,7 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 
 两种删除都只动 S3 和索引，本地文件不动。删除是把这个 key 的每个版本按版本号删掉，不留删除标记，网页上就找不到了。每台机器只删自己 `files/<machine>/`、`previews/<machine>/` 下的对象，只改自己的索引。
 
-- **`artifacts forget <文件>…`**：删掉这些文件的所有版本、PDF 预览和索引条目，路径记进 `forgotten`。之后 watcher 和 `backfill` 都跳过它，哪怕 agent 又在回复里提到它、已归档的网页加载它。还没归档的文件也能 forget，用来提前挡住。想再收，用 `artifacts upload`。
+- **`artifacts forget <文件>…`**：删掉这些文件的所有版本、PDF 预览、封面和索引条目，路径记进 `forgotten`。之后 watcher 和 `backfill` 都跳过它，哪怕 agent 又在回复里提到它、已归档的网页加载它。还没归档的文件也能 forget，用来提前挡住。想再收，用 `artifacts upload`。
 - **过期**：watcher 启动时和之后每 24 小时清理一次，删掉归档满 60 天的版本（按 S3 的 `LastModified`）。还在改的文件只删旧版本，索引里的版本数跟着减；最新版本也满了 60 天，就连索引条目一起删。过期的文件不记进 `forgotten`：之后改了内容、agent 又提到它，照常当新文件收。
   - 例外：留下来的网页要显示的文件（“哪些算提过”最后一条），保留当前版本，只删旧版本。不然报告上周改过、截图两个月没动，报告就没图了。网页加载了什么从本地读，本地网页删了就不再算。
   - 例子：一份报告 12-01 归档，12-20 改过一次。到 01-30，12-01 那个版本删掉，条目还在，版本数从 2 变 1。到 02-18，12-20 的版本也删掉，条目没了。
@@ -200,6 +202,8 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 
 pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc 三个组件都要装上。
 
+pdf 和 office 的封面由 watcher 生成：`pdftoppm`（poppler，Linux 装 `poppler-utils`，macOS 用 `brew install poppler`）把第一页转成 JPEG，长边 800 px，约 25 KB，一页几十毫秒。office 用它的 PDF 预览来画，没有预览就没有封面。存在 `previews/<机器>/<绝对路径>.jpg`，条目的 `cover` 记它的 key，删除和过期跟 PDF 预览一样处理。封面不在网站里现画：Lambda 上没有 poppler，在网站页面里用 pdf.js 解析 PDF 又会让不可信的文件跑在网站的源下（CVE-2024-4367）。没装 poppler 时文件照常归档，条目记一条 `cover:` 错误，卡片显示扩展名。
+
 ## Web Function
 
 - 监听 `AWS_LAMBDA_HTTP_ENDPOINT`（格式 `host:port`），入口 `index.js`，Node.js 内置 `http`，不用框架。
@@ -215,7 +219,7 @@ pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc �
   - 排序：标题或文件名命中的排前面，其次是描述和标签命中的，同一档里新的在前。
 - `GET /`：列表页。顶部一句话标题，下面是深色的类型方块（带数量，点一下按类型筛选），再下面是机器、项目筛选和搜索框，然后是三栏卡片。没有筛选和搜索时，第一张卡横跨两栏。
   - 卡片从上到下：类型 · 时间 · 项目或机器、封面、标题、描述、需求原话（一行）、派生步骤的错误。
-  - 封面：图片和视频直接显示；md 和 html 用缩小的 iframe 显示页面本身，打开的地址和详情页相同（html 按 1280 px 宽、md 按 960 px 宽排版，再缩到卡片宽度）；pdf、office 和超过 2 MB 的 md、html 显示扩展名和文件名。
+  - 封面：图片和视频直接显示；md 和 html 用缩小的 iframe 显示页面本身，打开的地址和详情页相同（html 按 1280 px 宽、md 按 960 px 宽排版，再缩到卡片宽度）；pdf、office 显示第一页：像一张纸放在类型底色上，竖版文档露出上半页，横版幻灯片整页可见；还没有封面的 pdf、office，以及超过 2 MB 的 md、html，显示扩展名和文件名。
   - 封面 iframe 的 `sandbox`：html 只给 `allow-scripts`，md 什么都不给。卡片里的页面不能弹窗、提交表单或跳走，但 html 的脚本在列表页滚到它时就会运行。
   - 卡片离屏幕 1500 px 以内才放进 iframe，离开就移除，一直往下滚也只留少量页面在内存里。
 - `GET /static/…`：字体和 logo，不用登录，带 `Access-Control-Allow-Origin: *`，沙箱里的 md 页面也能用这些字体。
@@ -237,7 +241,7 @@ pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc �
 | `artifacts install [--machine 名字] [--root 目录]… [--region] [--stack]` | 每台机器跑一次。把运行文件装到 `~/.local/share/artifacts`，写 `~/.config/artifacts/config.json`，装后台服务，建 `~/.local/bin/artifacts`。检查能不能访问 stack，访问不了就给出挂哪个 policy 的指引 |
 | `artifacts status` | 服务状态、配置、访问地址、本机已归档的数量、保留期 |
 | `artifacts backfill [--days 30] [--yes]` | 不加 `--yes` 只列数量和总大小，以及各条规则挡掉了多少，加了才上传 |
-| `artifacts upload <文件>…` | 手动上传，规则同上，但跳过第 2、4、5、8、9 条和第 7 条的后一半。内容没变、条目却有报错时，不传新版本，重新跑一遍预览、描述和摘要，用来在报错原因修好后补上。这次又失败的步骤保留原来的结果，会话日志里已经找不到的需求原话也保留 |
+| `artifacts upload <文件>…` | 手动上传，规则同上，但跳过第 2、4、5、8、9 条和第 7 条的后一半。内容没变、条目却有报错，或者是 pdf、office 却还没有封面（有封面之前归档的）时，不传新版本，重新跑一遍预览、封面、描述和摘要，用来在报错原因修好后补上。这次又失败的步骤保留原来的结果，会话日志里已经找不到的需求原话也保留 |
 | `artifacts forget <文件>…` | 从归档里删掉这些文件，以后也不再收，见“删除和过期” |
 | `artifacts note <文件> <文字>` | 给已经归档的文件补一段说明，会被搜索 |
 | `artifacts search <关键词> [--project] [--machine] [--type] [--json]` | 搜索所有机器的产物，打印预览链接 |
@@ -267,7 +271,7 @@ pptx、docx、xlsx 的 PDF 预览要用 LibreOffice，Impress、Writer、Calc �
 1. `artifacts deploy` 建好 stack；浏览器打开访问地址，没登录时跳到 `/login`，密码错了进不去，密码对了能进。
 2. `artifacts install` 以后，让 agent 在一个 worktree 里新建 html、md、pptx、png、mp4 各一个，并在回复里给出路径，回复后 2 分钟内都出现在列表里，每个都有描述和标签。没提过的文件不上传。
 3. 由 Claude Code 会话产生的文件，`prompt` 是那句需求的原话。
-4. 每种类型都能在预览页正常显示：pptx 显示 PDF 预览，视频能拖进度条。
+4. 每种类型都能在预览页正常显示：pptx 显示 PDF 预览，视频能拖进度条。pdf 和 pptx 的列表卡片显示第一页。
 5. 改一下 html 再保存，版本数加 1，旧版本能打开。
 6. 已经被 git 跟踪的文件、`node_modules` 里的文件，都不会上传。
 7. 两个不同的 `machine` 名同时写入，两边的条目都在，没有互相覆盖。

@@ -98,6 +98,12 @@ button,input,select{font:inherit;color:inherit}
 .c-pdf .ext .x{color:#B0674E}
 .ext .f{font:12px var(--mono);color:var(--muted);overflow-wrap:anywhere}
 .c-video{background:var(--night)}
+/* A pdf or office cover: page 1 as a sheet on the type's tint. Portrait pages show their top, slides all of it. */
+.cover.page{display:flex;justify-content:center;align-items:flex-start;padding:24px 24px 0}
+.cover.page img{width:70%;height:auto;object-fit:contain;background:#fff;border-radius:3px 3px 0 0;box-shadow:0 1px 2px rgba(15,20,19,.08),0 8px 24px rgba(15,20,19,.1);opacity:0}
+.cover.page.wide{align-items:center;padding:24px}
+.cover.page.wide img{width:auto;max-width:100%;max-height:100%;border-radius:3px}
+.cover.page.ready img{opacity:1}
 .play{position:absolute;left:18px;bottom:18px;width:44px;height:44px;border-radius:50%;background:rgba(15,20,19,.72);display:grid;place-items:center}
 .play::before{content:"";margin-left:3px;border-style:solid;border-width:8px 0 8px 13px;border-color:transparent transparent transparent #fff}
 .dur{position:absolute;right:14px;bottom:14px;font:12px var(--mono);color:#fff;background:rgba(15,20,19,.72);padding:2px 8px;border-radius:999px}
@@ -332,10 +338,18 @@ function cover(it){
     c.append(v,el('span','play'),d);return c;
   }
   c.classList.add('c-'+it.type);
+  if(it.cover){
+    // shown once loaded, when its shape says whether it is a portrait page or a slide; a broken one falls back to the extension
+    c.classList.add('page');const i=el('img');i.loading='lazy';i.decoding='async';i.alt='';
+    i.onload=()=>c.classList.add('ready',i.naturalWidth>=i.naturalHeight?'wide':'tall');
+    i.onerror=()=>{c.classList.remove('page');i.replaceWith(ext(it))};
+    i.src='/files/'+keyPath(it.cover);c.append(i);return c;
+  }
   const fr=coverFrame(it);
   if(fr){c.dataset.w=fr.width;frames.set(c,{...fr,title:it.name});c.append(el('div','shot'));fit.observe(c);near.observe(c);return c}
-  const x=el('div','ext');x.append(el('span','x',(it.name.split('.').pop()||it.type).toUpperCase()),el('span','f',it.name));c.append(x);return c;
+  c.append(ext(it));return c;
 }
+function ext(it){const x=el('div','ext');x.append(el('span','x',(it.name.split('.').pop()||it.type).toUpperCase()),el('span','f',it.name));return x}
 function card(it){
   const a=el('a','card');a.href='/view/'+keyPath(it.key);
   const m=el('div','meta');m.append(el('span','kind',TYPE_LABELS[it.type]||it.type),el('span',null,relTime(it.mtime)),el('span',null,it.project||it.machine));

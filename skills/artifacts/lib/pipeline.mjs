@@ -1,4 +1,4 @@
-// One file through the pipeline: filter, upload, preview, context, description, index entry.
+// One file through the pipeline: filter, upload, preview, cover, context, description, index entry.
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
@@ -8,8 +8,8 @@ import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { findContext } from "./context.mjs";
 import { describe, excerpt } from "./describe.mjs";
 import { gitInfo } from "./git.mjs";
-import { hasPicture, officeToPdf } from "./media.mjs";
-import { CONTENT_TYPES, MAX_SIZE, classify, fileKey, inRoots, notMadeHere, notWhatItSays, previewKey } from "./rules.mjs";
+import { hasPicture, officeToPdf, pdfCover } from "./media.mjs";
+import { CONTENT_TYPES, MAX_SIZE, classify, coverKey, fileKey, inRoots, notMadeHere, notWhatItSays, previewKey } from "./rules.mjs";
 import { readIndex, updateIndex } from "./index-store.mjs";
 import { deleteVersions, expire, forget } from "./purge.mjs";
 import { PageRefs } from "./refs.mjs";
@@ -17,6 +17,9 @@ import { NOT_TOLD } from "./told.mjs";
 
 /** What process() returns for a path `artifacts forget` removed. */
 export const FORGOTTEN = "skip: forgotten";
+/** Types whose list card shows the first page; an entry of one without a cover is redone by an upload. */
+const COVERED = new Set(["pdf", "office"]);
+
 /** What process() returns when an explicit upload of unchanged content redid the failed steps. */
 export const REDONE = "redone";
 
@@ -32,9 +35,14 @@ export async function sha256(file) {
   return h.digest("hex");
 }
 
+// Up to this size a body is sent from memory. The SDK retries a request whose pooled socket the server
+// had already closed ("socket hang up") only when it can resend the body, which a read stream can't.
+const BUFFER_MAX = 16 * 1024 * 1024;
+
 async function put(s3, bucket, key, file, size, contentType, sha) {
+  const body = size <= BUFFER_MAX ? await fs.readFile(file) : createReadStream(file);
   const r = await s3.send(new PutObjectCommand({
-    Bucket: bucket, Key: key, Body: createReadStream(file), ContentLength: size,
+    Bucket: bucket, Key: key, Body: body, ContentLength: Buffer.isBuffer(body) ? body.length : size,
     ContentType: contentType, Metadata: sha ? { sha256: sha } : undefined,
   }));
   return r.VersionId;
@@ -99,8 +107,9 @@ export class Pipeline {
   /**
    * Archive absPath if it is a new or changed artifact. Returns "uploaded", REDONE or "skip: <reason>".
    * opts.sinceMs: ignore files modified before it (skipped when opts.force).
-   * An explicit upload (opts.force) of an entry with errors and unchanged content uploads nothing and
-   * redoes the preview and description: the way to retry them once their cause is fixed.
+   * An explicit upload (opts.force) of an entry with errors, or without the cover its type gets, and
+   * unchanged content uploads nothing and redoes the derived steps: the way to retry them once their
+   * cause is fixed, or to give files archived before covers existed theirs.
    */
   async process(absPath, { sinceMs = 0, force = false } = {}) {
     const { s3, bucket, machine, log } = this.ctx;
@@ -123,7 +132,7 @@ export class Pipeline {
     if (!force && st.mtimeMs < sinceMs) return "skip: older than since";
     const prev = (await this.entries())[absPath];
     const mtime = new Date(st.mtimeMs).toISOString();
-    const redo = force && Boolean(prev?.errors?.length);
+    const redo = force && Boolean(prev?.errors?.length || (COVERED.has(prev?.type) && !prev.cover));
     if (!redo && prev && prev.size === st.size && prev.mtime === mtime) return "skip: unchanged";
     // A file already archived keeps getting its new versions; only a new one has to be told first.
     // Checked before git and the content rules: it is in memory, and most files on disk fail it.
@@ -189,7 +198,7 @@ export class Pipeline {
   }
 
   /**
-   * The preview, context, description and excerpt of one archived version, written to its entry.
+   * The preview, cover, context, description and excerpt of one archived version, written to its entry.
    * keep: the entry being redone; a step that fails again, or a context no longer in the session
    * logs (only the last day is read), leaves its earlier result in place.
    */
@@ -198,7 +207,8 @@ export class Pipeline {
     const errors = [];
     let preview = keep?.preview ?? null;
     let previewPdf = null;
-    let previewVersion = null;
+    let cover = keep?.cover ?? null;
+    const written = []; // versions put here, taken back when the entry went meanwhile
     // A dot directory, so the watcher on /tmp ignores our own scratch files.
     const tmp = await fs.mkdtemp(path.join(os.tmpdir(), ".artifacts-"));
     try {
@@ -206,10 +216,23 @@ export class Pipeline {
         try {
           previewPdf = await officeToPdf(absPath, tmp);
           const pst = await fs.stat(previewPdf);
-          preview = previewKey(machine, absPath);
-          previewVersion = await put(s3, bucket, preview, previewPdf, pst.size, "application/pdf");
+          const key = previewKey(machine, absPath);
+          written.push({ Key: key, VersionId: await put(s3, bucket, key, previewPdf, pst.size, "application/pdf") });
+          preview = key;
         } catch (e) {
           errors.push(`preview: ${e.message}`);
+        }
+      }
+      // An office file without a PDF preview has nothing to draw; its preview error says why.
+      const pdf = kind.type === "pdf" ? absPath : previewPdf;
+      if (pdf) {
+        try {
+          const jpg = await pdfCover(pdf, tmp);
+          const key = coverKey(machine, absPath);
+          written.push({ Key: key, VersionId: await put(s3, bucket, key, jpg, (await fs.stat(jpg)).size, "image/jpeg") });
+          cover = key;
+        } catch (e) {
+          errors.push(`cover: ${e.message}`);
         }
       }
       let context = null;
@@ -245,12 +268,10 @@ export class Pipeline {
         Object.assign(e, {
           agent: context?.agent ?? null, session: context?.session ?? null, prompt: context?.prompt ?? null,
           title: desc.title, description: desc.description, tags: topicTags(desc.tags, [git.project, kind.ext, kind.type]),
-          excerpt: text, preview, errors,
+          excerpt: text, preview, cover, errors,
         });
       });
-      if (!kept && previewVersion && !(await this.entries())[absPath]) {
-        await deleteVersions(s3, bucket, [{ Key: preview, VersionId: previewVersion }]);
-      }
+      if (!kept && written.length && !(await this.entries())[absPath]) await deleteVersions(s3, bucket, written);
     } finally {
       await fs.rm(tmp, { recursive: true, force: true });
     }

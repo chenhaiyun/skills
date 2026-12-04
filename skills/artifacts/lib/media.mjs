@@ -1,4 +1,5 @@
-// Derived media: office → PDF with LibreOffice, video → still frames (and whether it has a picture) with ffmpeg. Node built-ins only.
+// Derived media: office → PDF with LibreOffice, a PDF's first page → JPEG with poppler, video → still frames
+// (and whether it has a picture) with ffmpeg. Node built-ins only.
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -41,6 +42,17 @@ export async function officeToPdf(absPath, outDir) {
     throw new Error(`soffice produced no PDF for ${path.basename(absPath)}`);
   }
   return pdf;
+}
+
+/** Page 1 of a PDF as a JPEG at most 800 px on its long side, written to outDir; returns its path. */
+export async function pdfCover(pdfPath, outDir) {
+  const out = path.join(outDir, "cover");
+  await run(
+    "pdftoppm",
+    ["-jpeg", "-jpegopt", "quality=80", "-scale-to", "800", "-f", "1", "-l", "1", "-singlefile", pdfPath, out],
+    { timeout: FFMPEG_TIMEOUT_MS, what: `draw the first page of ${path.basename(pdfPath)}` },
+  );
+  return `${out}.jpg`;
 }
 
 /** Whether a video file has a picture, cover art aside: false for a .webm that holds only sound. */
