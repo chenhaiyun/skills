@@ -134,7 +134,7 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
    - 视频要有画面：只有声音的 `.webm`（下载或合成的语音常是这种）不收，音频不在类型表里。音频自带的封面图不算画面。没装 ffprobe 时查不了这一条，文件照常上传，生成描述那步会把缺 ffmpeg 的错误记在条目上。
    - `artifacts upload` 不受第 2 条和这一条限制。
 5. 新文件要 agent 跟用户提过，见下面的“哪些算提过”。还没提过的文件先记着，每分钟重新查一次，文件 mtime 过了 24 小时还没提过就放弃。已经归档过的文件不用再提，改了内容照常收新版本。`artifacts upload` 不受这一条限制。
-6. 文件写完 5 秒内不再变化，才算写完了。
+6. 文件写完 5 秒内不再变化，才算写完了。md、html、svg 里有像密钥的字符串（AWS 密钥、私钥、GitHub、Slack、Anthropic、OpenAI、Google 的 token）就不收；`artifacts upload` 不受这一条限制。
 7. `sha256` 和索引里记录的不一样，才算有新内容。内容没变就不上传。新文件的内容和本机索引里另一个路径完全一样，也不上传，比如同一个报告在三个目录各拷了一份。已归档的 html、md 要显示的文件除外：网页按自己的路径找图，图必须放在那个路径上。`artifacts upload` 不受后一半限制。
 8. 文件的 mtime 不早于 watcher 安装时间，或者是 `backfill` 指定的起始时间。watcher 重启后，会补上停机期间新产生、提过的文件。
 9. 不在索引的 `forgotten` 里。`artifacts upload` 不受这一条限制，传完就从 `forgotten` 里去掉。
@@ -143,9 +143,9 @@ S3 key：`files/<machine>/<绝对路径去掉开头的 />`，例如 `files/devbo
 
 看本机最近 24 小时内改过的会话文件，位置和下面“找到触发产物的需求”一样。watcher 停过一阵的话，启动时往回看到上次上传的时候；`backfill` 看 `--days` 天内的。下面任意一条成立，就算 agent 跟用户提过这个文件：
 
-- agent 回复用户的文字里出现了它的路径，或它所在目录的路径（只算正好那一层，上一层不算；`/`、`~`、`/tmp` 这三个目录不算）。Claude Code 取 assistant 消息里的 text，Codex 取 assistant 的 `output_text`。T3 Code 的 `send_to_user` 和 `html_preview` 工具的参数也算回复。
+- agent 回复用户的文字里出现了它的路径，或它所在目录的路径（只算正好那一层，上一层不算；`/`、`~`、`/tmp` 这三个目录不算），而且文件是在这个会话开始以后改过的（按会话文件第一行的时间，留 5 秒误差）。用户让 agent 看的旧文件，比如“帮我看下 /tmp/银行流水.pdf”，回复里提到也不收（2026-12-04 安全扫描）。Claude Code 取 assistant 消息里的 text，Codex 取 assistant 的 `output_text`。T3 Code 的 `send_to_user` 和 `html_preview` 工具的参数也算回复。
 - agent 用写文件的工具直接写了它：Claude Code 的 Write、Edit、MultiEdit、NotebookEdit，Codex 的补丁（`*** Add File:`、`*** Update File:`、`*** Move to:`），不管是 apply_patch 工具还是 shell 命令打的。
-- 已归档的 html 或 md 用相对路径加载它：html 的 `src`、`srcset`、`poster`、`data` 属性，SVG 的 `<image href>`，CSS 的 `url()`，md 的 `![](…)`、`![…][id]` 和里面的 html。比如报告 `report/index.html` 写了 `<img src="img/a.png">`，`report/img/a.png` 就算提过。只是链接过去的（`<a href>`、`[文字](b.md)`）不算，不然一个 README 会把它链到的整个仓库文档都带进来。网页归档后，watcher 马上把它加载的文件再查一遍，所以先写图片、后写网页也不会漏，包括之前因为没提过或内容重复被跳过的图。`backfill` 先看网页，同一批要补传的网页加载的文件也算。超过 5 MB 的网页不看它加载了什么。第 2、3、4 条照常生效，监控根目录以外的也不收：报告引用了 `.ref/` 里下载的图、`build/` 下的图、git 跟踪的图，或者用 `../` 引用了根目录外面的文件，这些在归档里都显示不出来。
+- 已归档的 html 或 md 用相对路径加载它：html 的 `src`、`srcset`、`poster`、`data` 属性，SVG 的 `<image href>`，CSS 的 `url()`，md 的 `![](…)`、`![…][id]` 和里面的 html。比如报告 `report/index.html` 写了 `<img src="img/a.png">`，`report/img/a.png` 就算提过。加载的文件要在网页的顶层目录里：从网页往上找，`/`、`~`、`/tmp` 下面的第一层目录。`/tmp/proj/docs/a.html` 能加载 `/tmp/proj/img/a.png`，`../../home/u/x.pdf` 不算。只是链接过去的（`<a href>`、`[文字](b.md)`）不算，不然一个 README 会把它链到的整个仓库文档都带进来。网页归档后，watcher 马上把它加载的文件再查一遍，所以先写图片、后写网页也不会漏，包括之前因为没提过或内容重复被跳过的图。`backfill` 先看网页，同一批要补传的网页加载的文件也算。超过 5 MB 的网页不看它加载了什么。第 2、3、4 条照常生效，监控根目录以外的也不收：报告引用了 `.ref/` 里下载的图、`build/` 下的图、git 跟踪的图，或者用 `../` 引用了根目录外面的文件，这些在归档里都显示不出来。
 
 路径可以是绝对路径、`~/` 路径，或按会话 cwd 解析的相对路径。`file://` 链接按 URL 解码；去掉结尾的 `:行号`、`#锚点` 和 `.:!?`；路径前后紧贴的中文也去掉，比如“写到/tmp/a/report.html里”。
 
@@ -207,7 +207,7 @@ pdf 和 office 的封面由 watcher 生成：`pdftoppm`（poppler，Linux 装 `p
 ## Web Function
 
 - 监听 `AWS_LAMBDA_HTTP_ENDPOINT`（格式 `host:port`），入口 `index.js`，Node.js 内置 `http`，不用框架。
-- 环境变量：`BUCKET`、`PASSWORD_HASH`。`PASSWORD_HASH` 是 scrypt 的 `salt:hash`，在本地算好后作为 NoEcho 参数传进来；cookie 签名密钥由它用 HMAC 派生，不另外存。
+- 环境变量：`BUCKET`、`PASSWORD_HASH`、`SESSION_KEY`。`PASSWORD_HASH` 是 scrypt 的 `salt:hash`，在本地算好后作为 NoEcho 参数传进来。`SESSION_KEY` 是签 cookie 的 32 字节随机密钥，`artifacts deploy` 每次设新密码时换一个（所有会话随之失效），也是 NoEcho 参数。它不从 `PASSWORD_HASH` 派生：哈希出现在函数配置里，派生出来的话拿到哈希就能伪造 cookie（2026-12-04 安全扫描）。两个参数都写进一个只有本用户可读的临时文件，用 `--parameter-overrides file://…` 传给 `aws cloudformation deploy`，不出现在命令行参数里（同机其他用户用 `ps` 能看到命令行）。
 - 登录：`GET/POST /login`，成功后发 30 天有效的 `HttpOnly; Secure; SameSite=None` cookie。其它路径没登录时，页面请求跳到 `/login`，API 请求返回 401。
   - 密码错了固定等 1 秒再回答。同一个 IP 15 分钟内错 10 次以后返回 429。
   - 登录后跳回的 `next` 只能是本站路径。

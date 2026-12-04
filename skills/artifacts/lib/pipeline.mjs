@@ -9,7 +9,7 @@ import { findContext } from "./context.mjs";
 import { describe, excerpt } from "./describe.mjs";
 import { gitInfo } from "./git.mjs";
 import { hasPicture, officeToPdf, pdfCover } from "./media.mjs";
-import { CONTENT_TYPES, MAX_SIZE, classify, coverKey, fileKey, inRoots, notMadeHere, notWhatItSays, previewKey } from "./rules.mjs";
+import { CONTENT_TYPES, MAX_SIZE, classify, coverKey, fileKey, holdsSecret, inRoots, notMadeHere, notWhatItSays, previewKey } from "./rules.mjs";
 import { readIndex, updateIndex } from "./index-store.mjs";
 import { deleteVersions, expire, forget } from "./purge.mjs";
 import { PageRefs } from "./refs.mjs";
@@ -157,6 +157,8 @@ export class Pipeline {
       if (why) return `skip: ${why}`;
       const fake = await notWhatItSays(absPath, kind);
       if (fake) return `skip: ${fake}`;
+      const secret = await holdsSecret(absPath, kind.ext);
+      if (secret) return `skip: holds what looks like a credential (${secret}); \`artifacts upload\` it if it isn't one`;
       // Sound only isn't an artifact type. Without ffprobe the file is archived and the description
       // step, which needs it too, puts the error on the entry.
       if (kind.type === "video" && (await hasPicture(absPath).catch(() => true)) === false) return "skip: sound only, no picture";

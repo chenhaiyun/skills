@@ -4,7 +4,7 @@ import { test } from "node:test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { PageRefs, refsIn, resolveRefs } from "../lib/refs.mjs";
+import { PageRefs, pageScope, refsIn, resolveRefs } from "../lib/refs.mjs";
 
 test("refsIn: what an html page loads (src, srcset, poster, css url()), relative only, links not", () => {
   const html = `<img src="img/a.png"> <img src='b.webp' srcset="c.png 1x, d%20e.png 2x">
@@ -21,7 +21,8 @@ test("refsIn: md images and inline html images, links not", () => {
 
 test("resolveRefs: absolute paths of artifact files, query, anchor and escapes dropped", () => {
   const text = `<img src="img/a.png?v=2"><img src="d%20e.png#x"><script src="app.js"></script><iframe src="../up.pdf">`;
-  assert.deepEqual([...resolveRefs("/tmp/r/index.html", text, "html")].sort(), ["/tmp/r/d e.png", "/tmp/r/img/a.png", "/tmp/up.pdf"]);
+  // ../up.pdf is /tmp/up.pdf: loose in shared /tmp, outside the page's folder /tmp/r, so not the page's to show
+  assert.deepEqual([...resolveRefs("/tmp/r/index.html", text, "html")].sort(), ["/tmp/r/d e.png", "/tmp/r/img/a.png"]);
 });
 
 test("refsIn: svg <image href>, md reference-style images", () => {
@@ -55,4 +56,13 @@ test("PageRefs: a page that can't be read shows nothing, is logged once, and doe
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
+});
+
+test("resolveRefs: refs stay inside the page's top folder below /, home or /tmp", () => {
+  assert.equal(pageScope("/tmp/proj/docs/a.html", "/home/u"), "/tmp/proj");
+  assert.equal(pageScope("/home/u/work/r/a.html", "/home/u"), "/home/u/work");
+  assert.equal(pageScope("/tmp/a.html", "/home/u"), "/tmp");
+  const text = '<img src="../img/a.png"><embed src="../../../home/u/bank.pdf"><img src="../../etc/x.png">';
+  assert.deepEqual([...resolveRefs("/tmp/proj/docs/a.html", text, "html")], ["/tmp/proj/img/a.png"]);
+  assert.deepEqual([...resolveRefs("/tmp/a.html", '<embed src="../home/u/x.pdf"><img src="b.png">', "html")], ["/tmp/b.png"]);
 });

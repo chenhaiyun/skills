@@ -61,7 +61,8 @@ test("Told: replies and file-writing tools count; tool calls that only read don'
     await fs.writeFile(bad, jsonl([say("/tmp/bad/x.md", now)]));
     if (process.getuid?.() !== 0) await fs.chmod(bad, 0o000);
     const errors = [];
-    const told = new Told({ home, log: (m) => errors.push(m) });
+    const fresh = () => now; // every named file here was made during its session; the test below covers old ones
+    const told = new Told({ home, log: (m) => errors.push(m), mtimeOf: fresh });
     // a refresh started while one runs waits for it
     const first = told.refresh();
     await told.refresh();
@@ -85,12 +86,39 @@ test("Told: replies and file-writing tools count; tool calls that only read don'
     assert.ok(told.has("/tmp/late/v2.html"));
 
     // a path counts for maxAgeMs after it was told
-    const later = new Told({ home, now: () => now + 2 * 86400e3 });
+    const later = new Told({ home, now: () => now + 2 * 86400e3, mtimeOf: fresh });
     await later.refresh();
     assert.ok(!later.has("/work/demo/out/report.html"));
-    const wide = new Told({ home, maxAgeMs: 10 * 86400e3 });
+    const wide = new Told({ home, maxAgeMs: 10 * 86400e3, mtimeOf: () => now - 3 * 86400e3 });
     await wide.refresh();
     assert.ok(wide.has("/tmp/old/report.md"));
+  } finally {
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});
+
+test("Told: a file a reply only names counts when it changed after its session started", async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), ".told-test-"));
+  try {
+    const now = Date.now();
+    const log = path.join(home, ".claude/projects/-work-demo/s1.jsonl");
+    await fs.mkdir(path.dirname(log), { recursive: true });
+    await fs.writeFile(log, jsonl([
+      { type: "user", timestamp: ts(now - 60e3), message: { role: "user", content: "帮我看下 /tmp/me/statement.pdf，再出个报告" } },
+      say("已读取 /tmp/me/statement.pdf。扫描件都在 /tmp/scans/ 里。报告写好了：/tmp/r/report.pdf", now - 10e3),
+      tool("Write", { file_path: "/tmp/r/notes.md", content: "x" }, now - 9e3),
+    ]));
+    const mtimes = {
+      "/tmp/me/statement.pdf": now - 30 * 86400e3, // the user's own file, from before the session
+      "/tmp/scans/a.pdf": now - 2 * 86400e3,
+      "/tmp/scans/new.png": now - 20e3, // made during the session
+      "/tmp/r/report.pdf": now - 15e3,
+      "/tmp/r/notes.md": now - 90 * 86400e3, // written with Write: counts whatever its mtime says
+    };
+    const told = new Told({ home, mtimeOf: (p) => mtimes[p] });
+    await told.refresh();
+    for (const p of ["/tmp/scans/new.png", "/tmp/r/report.pdf", "/tmp/r/notes.md"]) assert.ok(told.has(p), p);
+    for (const p of ["/tmp/me/statement.pdf", "/tmp/scans/a.pdf", "/tmp/scans/gone.pdf"]) assert.ok(!told.has(p), p);
   } finally {
     await fs.rm(home, { recursive: true, force: true });
   }

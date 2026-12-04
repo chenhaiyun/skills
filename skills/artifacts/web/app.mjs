@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { mergeIndexes, search } from '../lib/search.mjs';
-import { clearCookie, COOKIE, parseCookies, safeNext, sessionCookie, sessionKey, signSession, verifyPassword, verifySession } from './auth.mjs';
+import { clearCookie, COOKIE, parseCookies, parseSessionKey, safeNext, sessionCookie, signSession, verifyPassword, verifySession } from './auth.mjs';
 import { listPage, loginPage, markdownPage, notFoundPage, viewPage } from './pages.mjs';
 import { contentType, isActive, isMarkdown, isVideo, LARGE_BYTES, RENDER_MAX, safeKey, SANDBOX_CSP } from './util.mjs';
 
@@ -87,10 +87,11 @@ function clientIp(req) {
  *          head(key, v) -> {size}, get(key, v) -> {body: Readable, size}, presign(key, v, contentType, seconds) -> url }
  *          Missing objects or versions reject with NotFound.
  * renderMarkdown: (text) -> html. Its output is untrusted and only ever served under SANDBOX_CSP.
+ * sessionKey: SESSION_KEY, the hex key that signs session cookies (auth.mjs parseSessionKey).
  * failDelayMs: how long a wrong password waits before the answer.
  */
-export function createApp({ store, passwordHash, renderMarkdown, now = () => Date.now(), failDelayMs = 1000 }) {
-  const key = sessionKey(passwordHash);
+export function createApp({ store, passwordHash, sessionKey, renderMarkdown, now = () => Date.now(), failDelayMs = 1000 }) {
+  const key = parseSessionKey(sessionKey);
   // client ip -> {count, since}: login attempts in the current window. In memory, so per Lambda instance.
   const attempts = new Map();
   let total = 0; // sum of attempts' counts

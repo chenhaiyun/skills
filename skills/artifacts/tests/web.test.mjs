@@ -5,7 +5,8 @@ import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { after, before, describe, test } from 'node:test';
 import { createApp, NotFound, PAGE_CSP } from '../web/app.mjs';
-import { COOKIE, hashPassword, parseCookies, safeNext, sessionKey, signSession, verifyPassword, verifySession } from '../web/auth.mjs';
+import { createHmac } from 'node:crypto';
+import { COOKIE, hashPassword, newSessionKey, parseCookies, parseSessionKey, safeNext, signSession, verifyPassword, verifySession } from '../web/auth.mjs';
 import { coverFrame, listPage, loginPage, viewPage } from '../web/pages.mjs';
 import { contentType, fileUrl, formatSize, isActive, isVideo, keyPath, markdownUrl, relTime, safeKey, SANDBOX_CSP } from '../web/util.mjs';
 
@@ -21,7 +22,7 @@ describe('auth', () => {
   });
 
   test('session cookies expire after 30 days and reject tampering or another key', () => {
-    const key = sessionKey('scrypt:aa:' + 'b'.repeat(64));
+    const key = parseSessionKey('ab'.repeat(32));
     const t = Date.UTC(2026, 10, 30);
     const v = signSession(key, t);
     assert.equal(verifySession(key, v, t), true);
@@ -29,9 +30,16 @@ describe('auth', () => {
     assert.equal(verifySession(key, v, t + 31 * 86400e3), false);
     const [exp, mac] = v.split('.');
     assert.equal(verifySession(key, `${Number(exp) + 999999}.${mac}`, t), false);
-    assert.equal(verifySession(sessionKey('scrypt:cc:' + 'd'.repeat(64)), v, t), false);
+    assert.equal(verifySession(parseSessionKey('cd'.repeat(32)), v, t), false);
     assert.equal(verifySession(key, undefined, t), false);
     assert.equal(verifySession(key, 'garbage', t), false);
+  });
+
+  test('the session key is its own random secret, never the password hash', () => {
+    assert.throws(() => parseSessionKey(''), /SESSION_KEY/);
+    assert.throws(() => parseSessionKey('scrypt:aa:' + 'b'.repeat(64)), /SESSION_KEY/);
+    assert.match(newSessionKey(), /^[0-9a-f]{64}$/);
+    assert.notEqual(newSessionKey(), newSessionKey());
   });
 
   test('safeNext keeps same-origin paths only', () => {
@@ -254,10 +262,11 @@ describe('app', () => {
   const servers = [];
   async function start(opts = {}) {
     const passwordHash = await hashP;
-    const s = createServer(createApp({ store, passwordHash, renderMarkdown, ...opts })).listen(0, '127.0.0.1');
+    const sessionKey = newSessionKey();
+    const s = createServer(createApp({ store, passwordHash, sessionKey, renderMarkdown, ...opts })).listen(0, '127.0.0.1');
     servers.push(s);
     await once(s, 'listening');
-    return { base: `http://127.0.0.1:${s.address().port}`, cookie: `${COOKIE}=${signSession(sessionKey(passwordHash))}` };
+    return { base: `http://127.0.0.1:${s.address().port}`, passwordHash, cookie: `${COOKIE}=${signSession(parseSessionKey(sessionKey))}` };
   }
 
   let base;
@@ -316,6 +325,13 @@ describe('app', () => {
     assert.deepEqual(await api.json(), { error: 'unauthorized' });
     assert.equal((await fetch(base + '/files/files/devbox/tmp/a.md', { redirect: 'manual' })).status, 302);
     assert.equal((await fetch(base + '/favicon.ico', { redirect: 'manual' })).status, 204);
+  });
+
+  test('a cookie signed with a key made from the password hash is refused', async () => {
+    const { base, passwordHash } = await start();
+    const forged = signSession(createHmac('sha256', passwordHash).update('session-key').digest()); // the old scheme
+    const r = await fetch(`${base}/api/search`, { headers: { cookie: `${COOKIE}=${forged}` } });
+    assert.equal(r.status, 401);
   });
 
   test('login: wrong password 401, right password sets the cookie and redirects to next', async () => {
@@ -494,7 +510,7 @@ test('cross-site POSTs are refused; archived content cannot be framed by other s
   assert.match(SANDBOX_CSP, /frame-ancestors 'self'/);
   const { createApp } = await import('../web/app.mjs');
   const { hashPassword } = await import('../web/auth.mjs');
-  const app = createApp({ store: { indexes: async () => [] }, passwordHash: await hashPassword('correct horse battery'), renderMarkdown: (t) => t, failDelayMs: 0 });
+  const app = createApp({ store: { indexes: async () => [] }, passwordHash: await hashPassword('correct horse battery'), sessionKey: newSessionKey(), renderMarkdown: (t) => t, failDelayMs: 0 });
   const { createServer } = await import('node:http');
   const server = createServer(app).listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));

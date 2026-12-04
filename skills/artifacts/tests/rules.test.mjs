@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { classify, fileKey, machineName, notWhatItSays, sniff, viewUrl, walk } from "../lib/rules.mjs";
+import { classify, fileKey, holdsSecret, machineName, notWhatItSays, sniff, viewUrl, walk } from "../lib/rules.mjs";
 
 test("classify maps extensions to types", () => {
   assert.deepEqual(classify("/a/Report.HTML"), { ext: "html", type: "html" });
@@ -171,6 +171,29 @@ test("notWhatItSays: a stand-in full of zeros is skipped, real files and text ty
     assert.equal(await w("a.svg", "<svg/>"), null);
     assert.equal(await w("a.md", "# hi"), null);
     assert.equal(await notWhatItSays(path.join(dir, "gone.pdf"), { type: "pdf", ext: "pdf" }), null);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("holdsSecret: text artifacts with a credential in them, by kind; binaries and clean text pass", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), ".rules-secret-"));
+  try {
+    // built from pieces so this file doesn't look like it holds them
+    const cases = {
+      "a.md": ["AWS access key", "key id " + "AKIA" + "IOSFODNN7EXAMPLE"],
+      "b.html": ["private key", "<pre>-----BEGIN " + "OPENSSH PRIVATE KEY-----\nb3Blbg==</pre>"],
+      "c.svg": ["GitHub token", "<svg><text>" + "ghp_" + "a".repeat(36) + "</text></svg>"],
+      "d.md": ["AWS secret key", "aws_secret_access_key = " + "wJalrXUtnFEMI/K7MDENG/bPxRfiCY" + "EXAMPLEKEY"],
+      "e.md": [null, "AKIA is how AWS key ids start; sk-ant- is an Anthropic prefix."],
+    };
+    for (const [name, [want, text]] of Object.entries(cases)) {
+      await fs.writeFile(path.join(dir, name), text);
+      assert.equal(await holdsSecret(path.join(dir, name), path.extname(name).slice(1)), want, name);
+    }
+    await fs.writeFile(path.join(dir, "f.png"), "AKIA" + "IOSFODNN7EXAMPLE");
+    assert.equal(await holdsSecret(path.join(dir, "f.png"), "png"), null);
+    assert.equal(await holdsSecret(path.join(dir, "gone.md"), "md"), null);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

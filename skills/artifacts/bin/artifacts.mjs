@@ -76,15 +76,23 @@ async function askPassword() {
 }
 
 function cfnDeploy(stack, region, params) {
-  const overrides = Object.entries(params).map(([k, v]) => `${k}=${v}`);
-  const r = spawnSync("aws", [
-    "cloudformation", "deploy", "--region", region, "--stack-name", stack,
-    "--template-file", path.join(SKILL_DIR, "infra", "template.yaml"),
-    "--capabilities", "CAPABILITY_IAM", "--no-fail-on-empty-changeset",
-    ...(overrides.length ? ["--parameter-overrides", ...overrides] : []),
-  ], { stdio: "inherit" });
+  // The values (the password hash, the session key) go in a file only this user can read, not on the
+  // command line, where any user on the machine sees them in `ps`.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), ".artifacts-deploy-"));
+  const file = path.join(dir, "parameters.json");
+  let r;
+  try {
+    fs.writeFileSync(file, JSON.stringify(Object.entries(params).map(([k, v]) => `${k}=${v}`)), { mode: 0o600 });
+    r = spawnSync("aws", [
+      "cloudformation", "deploy", "--region", region, "--stack-name", stack,
+      "--template-file", path.join(SKILL_DIR, "infra", "template.yaml"),
+      "--capabilities", "CAPABILITY_IAM", "--no-fail-on-empty-changeset",
+      ...(Object.keys(params).length ? ["--parameter-overrides", `file://${file}`] : []),
+    ], { stdio: "inherit" });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
   if (r.error) die(`aws: ${r.error.message}`);
-  // The arguments carry the password hash, so the failure message leaves them out.
   if (r.status !== 0) die(`stack ${stack} failed to deploy; its failed events:
   aws cloudformation describe-stack-events --region ${region} --stack-name ${stack} --query "StackEvents[?contains(ResourceStatus,'FAILED')].[LogicalResourceId,ResourceStatusReason]" --output text`);
 }
@@ -157,6 +165,12 @@ and if the bucket artifacts-<account>-${region} was left behind (it is retained)
   const params = {};
   if (values["password-file"]) params.PasswordHash = await hashSitePassword(fs.readFileSync(values["password-file"], "utf8").replace(/\r?\n$/, ""));
   else if (!before) params.PasswordHash = await hashSitePassword(await askPassword());
+  // A new session key with every new password (that logs every session out), and for a stack deployed
+  // before the key existed; otherwise CloudFormation keeps the one it has.
+  if (params.PasswordHash || !before?.parameters?.includes("SessionKey")) {
+    const { newSessionKey } = await import("../web/auth.mjs");
+    params.SessionKey = newSessionKey();
+  }
 
   let bucket = before?.BucketName;
   if (!bucket) {

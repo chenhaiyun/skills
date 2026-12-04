@@ -2,6 +2,7 @@
 // The site serves a page at its own path, so they show up only if they are archived next to it. Plain links
 // (`<a href>`, `[text](b.md)`) don't count: following them would pull in every doc a README points to.
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { classify } from "./rules.mjs";
 
@@ -34,9 +35,23 @@ export function refsIn(text, type) {
   return out.map((r) => r?.replaceAll("&amp;", "&").trim()).filter((r) => r && !/^(?:[a-z][a-z0-9+.-]*:|[/#?])/i.test(r));
 }
 
-/** The archivable files absPage shows, as absolute paths. */
+/**
+ * The folder a page's refs must stay in: the first folder below a shared one (the filesystem root, home,
+ * /tmp) on the way up from the page, or the page's own folder when that is shared. A page in
+ * /tmp/proj/docs may show /tmp/proj/img/a.png; `../../home/u/bank.pdf` from it is not the page's to show.
+ */
+export function pageScope(absPage, home = os.homedir()) {
+  const shared = new Set([path.parse(absPage).root, home, os.tmpdir(), "/tmp"].map((p) => path.resolve(p)));
+  let dir = path.dirname(absPage);
+  if (shared.has(dir)) return dir;
+  while (!shared.has(path.dirname(dir)) && path.dirname(dir) !== dir) dir = path.dirname(dir);
+  return dir;
+}
+
+/** The archivable files absPage shows, as absolute paths, inside pageScope(absPage). */
 export function resolveRefs(absPage, text, type) {
   const dir = path.dirname(absPage);
+  const scope = pageScope(absPage);
   const out = new Set();
   for (const r of refsIn(text, type)) {
     let p = r.replace(/[?#].*$/, "");
@@ -45,7 +60,8 @@ export function resolveRefs(absPage, text, type) {
     } catch {
       continue;
     }
-    if (p && classify(p)) out.add(path.resolve(dir, p));
+    const abs = p && path.resolve(dir, p);
+    if (abs && classify(abs) && abs.startsWith(scope + path.sep)) out.add(abs);
   }
   return out;
 }

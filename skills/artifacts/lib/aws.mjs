@@ -18,6 +18,7 @@ export async function stackOutputs(cfn, stack) {
     const s = r.Stacks[0];
     return {
       status: s.StackStatus,
+      parameters: (s.Parameters ?? []).map((p) => p.ParameterKey), // names only: NoEcho values read back as ****
       ...Object.fromEntries((s.Outputs ?? []).map((o) => [o.OutputKey, o.OutputValue])),
     };
   } catch (e) {

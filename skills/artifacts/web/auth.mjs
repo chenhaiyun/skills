@@ -28,10 +28,18 @@ export async function verifyPassword(password, stored) {
   return timingSafeEqual(key, hash);
 }
 
-/** The cookie signing key, derived from PASSWORD_HASH so changing the password logs every session out. */
-export function sessionKey(passwordHash) {
-  return createHmac('sha256', passwordHash).update('session-key').digest();
+/**
+ * The cookie signing key: SESSION_KEY, 32 random bytes in hex, set by `artifacts deploy` and new with every new
+ * password, so changing the password logs every session out. It is not derived from PASSWORD_HASH: the hash
+ * shows in places a key must not (the function's configuration), and a key derived from it would let anyone
+ * who reads it sign a cookie.
+ */
+export function parseSessionKey(hex) {
+  if (!/^[0-9a-f]{64}$/i.test(String(hex ?? ''))) throw new Error('SESSION_KEY must be 32 bytes in hex (64 characters)');
+  return Buffer.from(hex, 'hex');
 }
+
+export const newSessionKey = () => randomBytes(32).toString('hex');
 
 const sign = (key, expiry) => createHmac('sha256', key).update(String(expiry)).digest('hex');
 
