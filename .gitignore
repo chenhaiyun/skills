@@ -8,7 +8,7 @@ skills/brand/variants/*/MingfeiQ-example-*
 .hallmark/
 **/.hallmark/
 # preview screenshots from review rounds
-skills/brand/examples/preview-*.png
+docs/brand-examples/preview-*.png
 
 # artifacts skill: npm installs happen at install/deploy time
 skills/artifacts/node_modules/

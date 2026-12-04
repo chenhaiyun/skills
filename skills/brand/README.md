@@ -74,18 +74,19 @@ brand/
 ├── templates/deck/         ← 演示样式 deck.css、示例 JSON、页面类型说明
 ├── templates/report/       ← 报告样式 report.css、示例 Markdown
 ├── templates/figures/      ← 生成：插画，以及用 Figure 画的流程图、架构图、散点、哑铃、热力图和对话样板
-├── examples/               ← 示例输出：演示稿和报告的 HTML / PDF / PPT
 ├── variants/<变体>/        ← 生成：各配色变体的标志和示例输出
 ├── scripts/mq.py           ← 生成文档的命令入口
 └── guidelines.md           ← 品牌规范源文件，其中的色值直接引用 token
 ```
+
+示例输出（演示稿和报告的 HTML、PDF、PPT）在仓库的 [`docs/brand-examples/`](../../docs/brand-examples/)，不在 skill 文件夹里，安装时不会带上。
 
 ## 修改品牌
 
 只改 `tokens/tokens.json`，然后重新构建：
 
 ```bash
-PY=$PY scripts/build_all.sh
+PY=$PY scripts/build_all.sh                           # 默认品牌的示例输出 → 仓库的 docs/brand-examples/
 ```
 
 `build_all.sh` 也会重新生成 `SKILL.md` 和 `references/`。品牌规范和 SKILL.md 里的色值和对比度都通过 `{{color.brand.primary}}`、`{{contrast:a|b}}` 这样的写法引用 token，重新构建时会自动更新。图表的颜色在运行时读取，也不需要重新打包。
