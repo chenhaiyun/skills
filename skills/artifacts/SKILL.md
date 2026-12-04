@@ -25,7 +25,7 @@ Searches cover all machines and match name, title, description, tags, note, the 
 Give the user its preview link next to the local path:
 
 ```bash
-artifacts upload <file>   # archives it now (idempotent) and prints the preview link
+artifacts upload <file>   # archives it now and prints the preview link; on an entry with errors, tries the failed steps again
 ```
 
 `artifacts url <file>` prints the link of a file that is already archived. When you know something the description can't see (what the file is for, which version is final), record it: `artifacts note <file> "终版，发给客户的那份"`.
