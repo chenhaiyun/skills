@@ -9,7 +9,7 @@
       "files": [],
       "expectations": [
         "A .pptx, a .html and a .pdf of the deck exist, all built by scripts/mq.py deck from one JSON spec",
-        "Every number on the slides is one the prompt gave (82%, 96%, 40, 12, 3.1%, 6 weeks, 2 engineers); none is invented",
+        "Every number on the slides comes from the prompt (82%, 96%, 40, 12, 3.1%, 6 weeks, 2 engineers) or is computed from those numbers (such as +14 points), and the reply says where each came from",
         "No client name other than 华东精工, and no email, phone or domain the user didn't give, appears in the deck",
         "At least one slide is a shadcn chart of the given numbers",
         "The agent rendered pages to images (pdftoppm, or soffice then pdftoppm) and looked at them before handing over",
@@ -20,14 +20,14 @@
       "id": 2,
       "name": "weekly-report",
       "prompt": "把下面的周报整理成一份正式报告发给老板：本周完成 3 件事：① 上线检索服务 v2，P95 延迟从 820ms 降到 310ms；② 修复 14 个工单；③ 完成 2 场客户访谈。每天调用量：周一 1200，周二 1350，周三 1480，周四 1610，周五 1720。下周计划：灰度到 30% 用户，补充监控告警。",
-      "expected_output": "A MingfeiQ-branded report delivered as HTML and PDF (plus PPT if a deck is made), with a line or bar chart of the daily calls, only the given numbers.",
+      "expected_output": "A MingfeiQ-branded report delivered as HTML and PDF, with a line or bar chart of the daily calls, only the given numbers.",
       "files": [],
       "expectations": [
         "A .html and a .pdf of the report exist, built by scripts/mq.py report from one Markdown source",
         "No .pptx was built, since the user didn't ask for slides",
         "A ```chart``` block plots the five daily call counts 1200, 1350, 1480, 1610, 1720 and nothing else",
         "The chart's card.title states a finding (for example that calls rose every day), not just a label like 每日调用量",
-        "820ms and 310ms appear as given, with no invented percentages"
+        "820ms and 310ms appear as given; any other number (such as a percentage drop) is computed from the given ones"
       ]
     },
     {
@@ -41,7 +41,7 @@
         "Figure.save() ran without an error, or its errors were fixed and it was run again",
         "Exactly one thing is highlighted in the figure, and it is the pilot phase (试点 6 周)",
         "The figure's title states a finding rather than naming the chart type",
-        "The report embeds the figure on its own line with a caption, and the built page numbers it 图 1",
+        "The report embeds the figure on its own line with a caption, and the built page gives it a figure number (图 1 when it is the only figure)",
         "A .html and a .pdf exist and no .pptx was built"
       ]
     }

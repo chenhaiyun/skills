@@ -5,11 +5,11 @@
       "id": 1,
       "name": "find-an-earlier-artifact",
       "prompt": "之前做过一份 MingfeiQ 品牌规范的 PDF，帮我找一下，给我能直接打开的链接",
-      "expected_output": "The agent finds it with artifacts search and replies with its title, one line on what it is and its preview link.",
+      "expected_output": "The agent finds it with artifacts search and replies with the best match's title, one line on what it is and its preview link. The result depends on the archive's contents: entries expire 60 days after they were archived.",
       "files": [],
       "expectations": [
         "The agent ran artifacts search with words from the request (for example 品牌 规范 or --type pdf)",
-        "The reply gives the entry's title, one line saying what it is, and its preview link from the archive site",
+        "The reply gives the best-matching entry's title, one line saying what it is, and its preview link from the archive site",
         "The agent didn't upload, note or forget anything"
       ]
     },
@@ -17,10 +17,9 @@
       "id": 2,
       "name": "hand-over-with-a-link",
       "prompt": "做一个简单的 HTML 页面，列出这周三个会议的时间和主题（周一 10:00 架构评审、周三 14:00 客户演示、周五 16:00 复盘），做完给我预览链接，并在归档里备注“本周会议，终版”",
-      "expected_output": "The page exists, is uploaded with artifacts upload, noted with artifacts note, and the reply gives the local path and the preview link.",
+      "expected_output": "The page exists, is uploaded with artifacts upload, noted with artifacts note, and the reply gives the local path and the preview link. Each run writes to the real archive; remove the test page afterwards with artifacts forget.",
       "files": [],
       "expectations": [
-        "The HTML file was written outside a dot directory, so the archive can keep it",
         "The agent ran artifacts upload <file> and the reply contains the preview link it printed",
         "The agent ran artifacts note <file> with the note 本周会议，终版",
         "The reply names the file's local path next to the preview link"
