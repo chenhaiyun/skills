@@ -4,7 +4,7 @@
 #   bash <this skill's folder>/setup.sh
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
-VENV="${MQ_VENV:-$HOME/.local/share/mingfeiq-brand/venv}"
+VENV="${MQ_VENV:-$HOME/.local/share/magic-brand/venv}"
 REQ="$DIR/requirements.txt"
 STAMP="$VENV/.mq-requirements"
 

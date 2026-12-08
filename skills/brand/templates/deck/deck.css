@@ -6,7 +6,7 @@
 /* Hallmark · dismissed 41 · .slide.dark and .t-cards .card render light --mq-surface or dark --mq-bg with --mq-fg set; the static read took the [data-theme="dark"] values for both */
 /* Hallmark · dismissed 59 · the 13 "sections" are 16:9 slides of one deck, each a fixed page, not sections of a scrolling page */
 /* Hallmark · dismissed F18 · data-slot="card-header" and data-slot="card-title" are the shadcn Card around each chart: shadcn marks its component parts with data-slot, and these hold the chart title text, not an image */
-/* MingfeiQ deck (HTML + PDF). Canvas 1280 × 720 px = 13.333 × 7.5 in, same grid as the PPTX builder. */
+/* Magic deck (HTML + PDF). Canvas 1280 × 720 px = 13.333 × 7.5 in, same grid as the PPTX builder. */
 @import url("../../tokens/tokens.css");
 
 * { box-sizing: border-box; }

@@ -1,5 +1,5 @@
 /*
- * MingfeiQ chart bundle styles.
+ * Magic chart bundle styles.
  * No Tailwind preflight and no global base layer: the bundle is embedded inside
  * branded reports and slides, so every rule is scoped to .mq-chart (Tailwind's own
  * :root theme variables aside, which only define --tw-* and spacing values).

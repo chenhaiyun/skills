@@ -37,6 +37,6 @@
     "typescript-eslint": "^8",
     "vite": "^8"
   },
-  "description": "MingfeiQ brand charts: shadcn/ui Chart (Recharts) bundled as an embeddable IIFE",
+  "description": "Magic brand charts: shadcn/ui Chart (Recharts) bundled as an embeddable IIFE",
   "license": "MIT"
 }

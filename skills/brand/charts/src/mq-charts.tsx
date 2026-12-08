@@ -1,5 +1,5 @@
 /**
- * MingfeiQ chart bundle: every chart is a shadcn/ui chart block from ui.shadcn.com/charts
+ * Magic chart bundle: every chart is a shadcn/ui chart block from ui.shadcn.com/charts
  * (a <Card> around a <ChartContainer>), coloured with the brand tokens.
  *
  * Host page contract

@@ -230,7 +230,7 @@ class Fit(unittest.TestCase):
     def test_cover_title_fits_two_lines(self):
         with self.assertRaises(SystemExit):
             self.deck({"type": "cover", "title": "检索服务 v2 上线，P95 延迟降到 310ms，调用量增长 43%"})
-        self.deck({"type": "cover", "title": "MingfeiQ\n[[文档系统]]"})
+        self.deck({"type": "cover", "title": "Magic\n[[文档系统]]"})
 
     def test_card_labels_are_not_counted_as_eyebrows(self):
         import deck_html
@@ -438,6 +438,22 @@ class Figures(unittest.TestCase):
                 report.build(src, Path(td) / "r", {"pdf"})
 
 
+class SourceAppendix(unittest.TestCase):
+    def test_each_external_destination_appears_once_with_its_title_and_full_url(self):
+        import report
+
+        body, _ = report.body_html(
+            '| 资料 |\n|---|\n| [**公告**][a] |\n\n[再读][a]、[视频](https://example.org/video)、'
+            '[章节](#s1)\n\n[a]: https://example.org/news?a=1&b=2 "AWS & partners"', Path("."))
+        appendix = report.append_sources(body)[len(body):]
+        self.assertEqual(appendix.count("<li>"), 2)
+        self.assertIn('AWS &amp; partners<a href="https://example.org/news?a=1&amp;b=2">'
+                      'https://example.org/news?a=1&amp;b=2</a>', appendix)
+        self.assertIn('视频<a href="https://example.org/video">', appendix)
+        self.assertNotIn("#s1", appendix)
+        self.assertEqual(report.append_sources("<p>无外部链接</p>"), "<p>无外部链接</p>")
+
+
 class Motif(unittest.TestCase):
     def test_same_title_same_cover(self):
         import motif
@@ -470,10 +486,10 @@ class Motif(unittest.TestCase):
             w, h = deck_html.cover_panel(panel_text)
             self.assertAlmostEqual(w, deck_pptx.SW * deck_pptx.LAY["cover-panel-ratio"])
             self.assertAlmostEqual(h * 96, 720 - (deck_html.PANEL_TEXT_H if panel_text else 0))
-        spec = {"title": "MingfeiQ\n[[文档系统]]"}
+        spec = {"title": "Magic\n[[文档系统]]"}
         ctx = deck_html.Ctx({"slides": [spec]})
         html_cover = deck_html.s_cover(ctx, spec, 1)
-        art = motif.svg("MingfeiQ 文档系统", *deck_html.cover_panel(False), dark=True, cls="abs cover-art")
+        art = motif.svg("Magic 文档系统", *deck_html.cover_panel(False), dark=True, cls="abs cover-art")
         self.assertIn(art.split(">", 1)[1], html_cover)
         self.assertNotIn('class="abs panel"', html_cover)
         self.assertIn('class="abs panel"', deck_html.s_cover(ctx, {**spec, "panel_text": "x"}, 1))

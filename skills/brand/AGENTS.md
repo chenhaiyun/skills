@@ -4,7 +4,7 @@ Paths are relative to this skill's folder. `$PY` is the Python that `bash setup.
 
 ## Making documents (HTML, PDF, PPT)
 
-Anything that goes out under the MingfeiQ name uses this skill's toolkit. Don't hand-pick colours or fonts, and don't hand-draw charts. Decks ship as **PPTX, HTML and PDF**. Reports ship as **HTML and PDF**; add a deck only when the user asks for slides or a PPT.
+Anything that goes out under the Magic name uses this skill's toolkit. Don't hand-pick colours or fonts, and don't hand-draw charts. Decks ship as **PPTX, HTML and PDF**. Reports ship as **HTML and PDF**; add a deck only when the user asks for slides or a PPT.
 
 - **Slides / proposals**: write a JSON spec and run `scripts/mq.py deck spec.json -o out/name`. That produces `.pptx`, `.html` and `.pdf`. Slide types and chart fields are in `templates/deck/README.md`, and `templates/deck/example-deck.json` uses every type.
 - **Reports / documents**: write Markdown and run `scripts/mq.py report doc.md -o out/name`. That produces `.html` and `.pdf`. Only when the user asks for a PPT too, write a deck spec for it as well. Syntax: the docstring in `scripts/report.py` and `templates/report/example-report.md`.

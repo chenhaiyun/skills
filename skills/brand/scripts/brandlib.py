@@ -1,4 +1,4 @@
-"""Shared helpers for the MingfeiQ brand build: token loading, color math, logo geometry."""
+"""Shared helpers for the Magic brand build: token loading, color math, logo geometry."""
 from __future__ import annotations
 
 import json
@@ -79,11 +79,10 @@ def contrast(a: str, b: str) -> float:
 
 
 # ---------------------------------------------------------------- logo geometry
-# The mark: a square with its bottom-right corner cut away; the cut corner
-# "flies" off along the diagonal (飞), reading as the tail of a Q.
+# The Magic monogram uses a folded M and a detached four-point spark.
 MARK_VIEW = 112
-MARK_BODY = "M0 0H100V62L62 100H0Z"
-MARK_TAIL = "M112 74V112H74Z"
+MARK_BODY = "M4 106V23H21L53 65L85 23H102V106H81V61L53 97L25 61V106Z"
+MARK_TAIL = "M98 0L102 9L112 13L102 17L98 26L94 17L84 13L94 9Z"
 
 
 def mark_svg(color: str, tail: str | None = None, size: int | None = None) -> str:

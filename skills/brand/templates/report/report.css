@@ -6,8 +6,8 @@
 /* Hallmark · dismissed 41 · blockquote and .bg-dark set color; blockquote sits on the light --mq-tint, the L 23% value is the [data-theme="dark"] tint */
 /* Hallmark · reworded "中性色：浅色模式 / 深色模式" to "浅色和深色中性色" · copy_lint colon-reveal names colon headings */
 /* Hallmark · dismissed F18 · data-slot="card-header" and data-slot="card-title" are the shadcn Card around each chart: shadcn marks its component parts with data-slot, and these hold the chart title text, not an image */
-/* Hallmark · waive 80 · section.cover svg.art draws only the MingfeiQ logo mark on grid paper and flat brand panels, generated from the title by scripts/motif.py · the brand owner chose the logo mark as the cover graphic of every MingfeiQ report, and a logo is what this SVG draws */
-/* MingfeiQ report stylesheet (A4 PDF + web). Colours and fonts come from tokens.css. */
+/* Hallmark · waive 80 · section.cover svg.art draws only the Magic logo mark on grid paper and flat brand panels, generated from the title by scripts/motif.py · the brand owner chose the logo mark as the cover graphic of every Magic report, and a logo is what this SVG draws */
+/* Magic report stylesheet (A4 PDF + web). Colours and fonts come from tokens.css. */
 @import url("../../tokens/tokens.css");
 
 @page { size: A4; }
@@ -72,8 +72,16 @@ p { margin: 0 0 3.2mm; orphans: 2; widows: 2; }
 .lead { font-size: 12pt; line-height: 1.7; color: var(--mq-muted); margin-bottom: 6mm; }
 strong { font-weight: 600; }
 em { font-style: normal; color: var(--mq-primary-text); font-weight: 500; }
-a { color: var(--mq-primary-text); text-decoration: none; border-bottom: 0.5pt solid var(--mq-primary-200); }
-a:hover { border-bottom-color: var(--mq-primary-text); }
+a { color: var(--mq-primary-text); }
+main a[href] { text-decoration: underline; text-decoration-thickness: .085em; text-underline-offset: .16em; }
+main a[href]:hover { text-decoration-thickness: .14em; }
+.web-toc a { text-decoration: none; }
+main ol.source-list { text-align: left; padding-left: 3.3em; }
+.source-list li { margin-bottom: .65em; break-inside: avoid; }
+.source-list a {
+  display: block; width: fit-content; max-width: 100%; overflow-wrap: anywhere; hyphens: none;
+  font-family: Arial, sans-serif; font-feature-settings: normal; font-size: .9em; line-height: 1.4;
+}
 a:active { opacity: .72; }
 :focus-visible { outline: 2px solid var(--mq-primary-text); outline-offset: 2px; transition: none; }
 

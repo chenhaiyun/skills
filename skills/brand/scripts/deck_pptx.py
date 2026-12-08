@@ -1,4 +1,4 @@
-"""Deck spec (JSON) -> on-brand MingfeiQ PowerPoint (.pptx). Used through `mq.py deck`.
+"""Deck spec (JSON) -> on-brand Magic PowerPoint (.pptx). Used through `mq.py deck`.
 
 A spec is {"title": "...", "footer": "...", "slides": [ {"type": ..., ...}, ... ]}.
 Slide types and fields: templates/deck/README.md; every type: templates/deck/example-deck.json.
@@ -481,9 +481,9 @@ def apply_theme(prs):
     theme_part = master.part.part_related_by(RT.THEME)
     root = etree.fromstring(theme_part.blob)
     ns = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
-    root.set("name", "MingfeiQ")
+    root.set("name", "Magic")
     scheme = root.find(".//a:clrScheme", ns)
-    scheme.set("name", "MingfeiQ")
+    scheme.set("name", "Magic")
     slots = {"dk1": C["light"]["fg"], "lt1": "#FFFFFF", "dk2": C["brand"]["secondary"], "lt2": C["light"]["bg"],
              **{f"accent{i + 1}": C["chart"][i] for i in range(6)},
              "hlink": C["brand"]["primary-text"], "folHlink": C["brand"]["secondary"]}
@@ -493,7 +493,7 @@ def apply_theme(prs):
             el.remove(child)
         etree.SubElement(el, qn("a:srgbClr")).set("val", hexv.lstrip("#"))
     fs = root.find(".//a:fontScheme", ns)
-    fs.set("name", "MingfeiQ")
+    fs.set("name", "Magic")
     for tag, role in (("a:majorFont", "display"), ("a:minorFont", "body")):
         fe = fs.find(tag, ns)
         fe.find("a:latin", ns).set("typeface", F[role]["latin"])
@@ -516,7 +516,7 @@ def build(spec: dict, out: Path) -> Path:
     finally:
         deck.charts.close()
     props = deck.prs.core_properties  # otherwise the default template's author shows up
-    props.author = props.last_modified_by = "MingfeiQ"
+    props.author = props.last_modified_by = "Magic"
     props.title = strip_marks(spec.get("title", ""))
     out.parent.mkdir(parents=True, exist_ok=True)
     deck.save(out)

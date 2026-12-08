@@ -1,11 +1,11 @@
 {
-  "title": "MingfeiQ 文档系统",
+  "title": "Magic 文档系统",
   "slides": [
     {
       "type": "cover",
-      "title": "MingfeiQ\n[[文档系统]]",
+      "title": "Magic\n[[文档系统]]",
       "subtitle": "一份 JSON 或 Markdown，生成 PPT、HTML 和 PDF",
-      "author": "MingfeiQ",
+      "author": "Magic",
       "date": "2026.11"
     },
     {

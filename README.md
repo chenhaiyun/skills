@@ -1,14 +1,14 @@
-<img src="assets/icon.svg" width="64" height="64" alt="MingfeiQ">
+<img src="assets/icon.svg" width="64" height="64" alt="Magic">
 
-# MingfeiQ skills
+# Magic skills
 
-MingfeiQ 自己在用的 agent skill，每个 skill 是一个插件，可以装进 Claude Code、Codex、Cursor 等工具。
+Magic 自己在用的 agent skill，每个 skill 是一个插件，可以装进 Claude Code、Codex、Cursor 等工具。
 
 ## Skills
 
 | Skill（插件） | 做什么 |
 |---|---|
-| [brand](skills/brand/) | MingfeiQ 品牌视觉体系（墨绿·松烟配色、字体、标志），外加生成文档的工具：一份 JSON 或 Markdown 生成品牌化的 PPT、HTML 和 PDF，图表用 shadcn/ui Chart |
+| [brand](skills/brand/) | Magic 品牌视觉体系（墨绿·松烟配色、字体、标志），外加生成文档的工具：一份 JSON 或 Markdown 生成品牌化的 PPT、HTML 和 PDF，图表用 shadcn/ui Chart |
 | [artifacts](skills/artifacts/) | agent 产生的 md、html、PPT、PDF、图片、视频自动归档到 S3，每个文件带 AI 写的描述；在一个带密码的网页（Lambda Web Function）上随时搜索、预览，多台开发机共用。还附带这套预览站的搭建方法，在别的项目里做文件列表和预览页时照着用 |
 | [downloading-youtube-videos](skills/downloading-youtube-videos/) | 用 yt-dlp 和 ffmpeg 下载 YouTube 视频或单独导出音频（转成 Apple 设备能放的 m4a），下载后检查文件完整。下载失败时分清两种原因：网络被 YouTube 拦了（服务器 IP 常见），还是解题脚本缺失或过期，并给出对应的解决办法 |
 
@@ -17,20 +17,20 @@ MingfeiQ 自己在用的 agent skill，每个 skill 是一个插件，可以装�
 **Claude Code**，一步装好：
 
 ```
-/plugin install brand --marketplace tyyzqmf/skills
+/plugin install brand --marketplace chenhaiyun/skills
 ```
 
 或者分两步，先添加插件市场，再安装：
 
 ```bash
-claude plugin marketplace add tyyzqmf/skills
-claude plugin install brand@tyyzqmf
+claude plugin marketplace add chenhaiyun/skills
+claude plugin install brand@chenhaiyun
 ```
 
 **Codex、Cursor、OpenCode 等其他工具**，用 [skills CLI](https://skills.sh) 安装。不加 `-a` 时会让你选择目标工具：
 
 ```bash
-npx skills@latest add tyyzqmf/skills -a <agent>
+npx skills@latest add chenhaiyun/skills -a <agent>
 ```
 
 同一个工具只用一种方式装。如果 Claude Code 已经装了插件，`npx skills` 就别再选 Claude Code，否则同一个 skill 会在列表里出现两次（比如 `artifacts` 和 `artifacts:artifacts`）。要注意两点：

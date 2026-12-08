@@ -84,17 +84,17 @@ def _font_faces(rel: str) -> str:
 
 
 # ------------------------------------------------------------------ logos
-def wordmark_group(text_color: str, q_color: str):
-    """SVG <g> for 'MingfeiQ' in font units (baseline y=0). Returns (svg, width, cap, ink)."""
-    glyphs, width, _upm, cap, ink = text_paths("MingfeiQ", FONTS / "SpaceGrotesk-Bold.ttf", tracking_em=-0.01)
+def wordmark_group(text_color: str, accent_color: str):
+    """SVG <g> for 'Magic' in font units (baseline y=0). Returns (svg, width, cap, ink)."""
+    glyphs, width, _upm, cap, ink = text_paths(load_tokens()["$meta"]["brand"], FONTS / "SpaceGrotesk-Bold.ttf", tracking_em=-0.01)
     parts = []
     for ch, d, _x in glyphs:
-        parts.append(f'<path d="{d}" fill="{q_color if ch == "Q" else text_color}"/>')
+        parts.append(f'<path d="{d}" fill="{accent_color if ch == "M" else text_color}"/>')
     return "".join(parts), width, cap, ink
 
 
-def lockup_svg(text_color: str, q_color: str, mark_color: str, pad: float = 0) -> str:
-    g, width, cap, ink = wordmark_group(text_color, q_color)
+def lockup_svg(text_color: str, accent_color: str, mark_color: str, pad: float = 0) -> str:
+    g, width, cap, ink = wordmark_group(text_color, accent_color)
     m = cap * 1.22  # mark height, a touch taller than the capitals
     gap = m * 0.42
     s = m / MARK_VIEW
@@ -112,8 +112,8 @@ def lockup_svg(text_color: str, q_color: str, mark_color: str, pad: float = 0) -
     )
 
 
-def wordmark_svg(text_color: str, q_color: str) -> str:
-    g, width, _cap, ink = wordmark_group(text_color, q_color)
+def wordmark_svg(text_color: str, accent_color: str) -> str:
+    g, width, _cap, ink = wordmark_group(text_color, accent_color)
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 {ink[0]:.0f} {width:.0f} {ink[1] - ink[0]:.0f}">{g}</svg>'
 
 

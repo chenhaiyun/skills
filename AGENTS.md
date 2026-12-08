@@ -1,6 +1,6 @@
 # Agent notes
 
-This repo is MingfeiQ's collection of agent skills, published as Claude Code plugins (`.claude-plugin/marketplace.json`) and installable with `npx skills add tyyzqmf/skills`.
+This repo is Magic's collection of agent skills, published as Claude Code plugins (`.claude-plugin/marketplace.json`) and installable with `npx skills add chenhaiyun/skills`.
 
 ## Layout
 

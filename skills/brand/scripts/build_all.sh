@@ -14,10 +14,10 @@ if [[ -n "${MQ_THEME:-}" ]]; then
 else
   OUT="$(cd "$B/../.." && pwd)/docs/brand-examples"  # outside the skill, so installs don't carry 4 MB of samples
   "$PY" "$B/scripts/figures.py" >/dev/null  # sample figures in templates/figures, drawn from the default tokens
-  $MQ report "$B/guidelines.md" -o "$B/MingfeiQ-brand-guidelines"
+  $MQ report "$B/guidelines.md" -o "$B/Magic-brand-guidelines"
   # SKILL.md and the agent-readable guidelines quote live token values through the placeholders
   "$PY" "$B/scripts/render_skill.py"
 fi
-$MQ deck "$B/templates/deck/example-deck.json" -o "$OUT/MingfeiQ-example-deck"
-$MQ report "$B/templates/report/example-report.md" -o "$OUT/MingfeiQ-example-report"
-$MQ report "$B/templates/report/example-report.md" -o "$OUT/MingfeiQ-example-report-dark" --cover dark --formats pdf
+$MQ deck "$B/templates/deck/example-deck.json" -o "$OUT/Magic-example-deck"
+$MQ report "$B/templates/report/example-report.md" -o "$OUT/Magic-example-report"
+$MQ report "$B/templates/report/example-report.md" -o "$OUT/Magic-example-report-dark" --cover dark --formats pdf

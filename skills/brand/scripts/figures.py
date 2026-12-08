@@ -451,7 +451,7 @@ class Axes:
 
 # ------------------------------------------------------------------ illustrations (rect/line/poly only)
 def illus_key() -> list[tuple]:
-    """Permissions: a key whose bow is the logo's cut square, on grid paper; a flat panel beside it."""
+    """Permissions: a key whose bow is the Magic monogram, on grid paper; a flat panel beside it."""
     s = 400 / 9
     out = motif.grid(0, 0, 236, 400, s, P["50"], P["200"])
     out += motif._mark(28, 144, 112, C["brand"]["primary"])

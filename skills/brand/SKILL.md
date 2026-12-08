@@ -1,9 +1,9 @@
 ---
 name: brand
-description: MingfeiQ's brand visual system (墨绿·松烟 palette, Space Grotesk / Inter / 思源黑体, the MingfeiQ logo) plus the toolkit that turns one source into an on-brand PPT, HTML and PDF with shadcn charts. Use this whenever the user wants any document, deck, slides, proposal, 提案, 汇报, 演示稿, PPT, 报告, 周报, 白皮书, PDF, one-pager or HTML page that goes out under the MingfeiQ name, or asks for brand colours, logo files, fonts, chart styling or the brand guidelines, even if they don't say "brand" or "MingfeiQ", because the user's documents are always meant to share this look.
+description: Magic's brand visual system (墨绿·松烟 palette, Space Grotesk / Inter / 思源黑体, the Magic logo) plus the toolkit that turns one source into an on-brand PPT, HTML and PDF with shadcn charts. Use this whenever the user wants any document, deck, slides, proposal, 提案, 汇报, 演示稿, PPT, 报告, 周报, 白皮书, PDF, one-pager or HTML page that goes out under the Magic name, or asks for brand colours, logo files, fonts, chart styling or the brand guidelines, even if they don't say "brand" or "Magic", because the user's documents are always meant to share this look.
 ---
 
-# MingfeiQ brand
+# Magic brand
 
 The user's personal tech and AI consulting brand. Everything they send out should look the same, so documents are never styled by hand here. The colours, fonts, layout, charts and copy rules all live in this skill's folder, and one command builds every format from one source.
 
@@ -22,7 +22,7 @@ The user's personal tech and AI consulting brand. Everything they send out shoul
 | Area | about 70% neutral, 20% dark, 10% brand colour, with at most 3 brand-colour accents a page |
 | Figures | one frame for every body figure: tint canvas, a title that states the finding, a white panel, one highlight; numbered 图 1, 图 2 with the source below; charts from ```` ```chart ````, the rest drawn with `scripts/figures.py`; the cover graphic is drawn from the title by `scripts/motif.py` |
 
-The values above were filled in from `<skill>/tokens/tokens.json` when the skill was built. The full guidelines are `references/brand-guidelines.md`, rendered for people as `<skill>/MingfeiQ-brand-guidelines.pdf`.
+The values above were filled in from `<skill>/tokens/tokens.json` when the skill was built. The full guidelines are `references/brand-guidelines.md`, rendered for people as `<skill>/Magic-brand-guidelines.pdf`.
 
 ## Making a document
 
@@ -57,6 +57,7 @@ The values above were filled in from `<skill>/tokens/tokens.json` when the skill
 
 These rules are why the documents don't read as machine-made. `mq.py` enforces the countable ones through `scripts/copy_lint.py`.
 
+- **Research reports link to their sources.** Link each material claim to the original publication. Set `sources: true` in the report front matter to append a numbered list of the cited URLs. Give reference definitions a descriptive title, e.g. `[release]: https://example.org/release "Product release notes"`.
 - **Every number has a source.** Use the user's data, or compute it from tokens with `{{contrast:a|b}}` or `{{color.x.y}}`. When there's no real data, leave the chart or figure out. Never invent clients, cases, percentages or quotes, and never label anything 示例数据 or 仅供参考.
 - **Each title states the conclusion, or names the thing,** with a concrete noun or number. A figure's title (a chart card or a `Figure`) states its finding ("只有松烟和蓝能在白底上写正文", not "图表色对比度"). Don't write slogan shapes: two fragments ("三阶段方法，6 个月见效"), a colon reveal, or "不是……而是……".
 - **Highlight sparingly.** `[[...]]` colours one word, and only in the cover title; content titles stay one colour. Kickers (small labels above a title) are optional, two or three a document at most, and never uppercase English.
@@ -100,4 +101,4 @@ The default is 墨绿·松烟. Use a variant only when the user asks for one: pu
 
 ## Changing the brand itself
 
-An installed copy of this skill is read-only; don't patch it. The source is `skills/brand/` in the user's skills repo (github.com/tyyzqmf/skills). In a checkout of that repo, edit `tokens/tokens.json`, the templates or the scripts, run `scripts/build_all.sh` (which also regenerates this SKILL.md from `templates/skill/SKILL.src.md`), and commit. Installs then update from the repo. If no checkout is at hand, tell the user instead of editing the installed copy.
+An installed copy of this skill is read-only; don't patch it. The source is `skills/brand/` in the user's skills repo (github.com/chenhaiyun/skills). In a checkout of that repo, edit `tokens/tokens.json`, the templates or the scripts, run `scripts/build_all.sh` (which also regenerates this SKILL.md from `templates/skill/SKILL.src.md`), and verify the built outputs. Follow the user’s instructions for commits and pushes. If no checkout is at hand, tell the user instead of editing the installed copy.

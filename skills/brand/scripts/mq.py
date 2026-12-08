@@ -1,4 +1,4 @@
-"""MingfeiQ document builder: one source, every format.
+"""Magic document builder: one source, every format.
 
   python scripts/mq.py deck   SPEC.json -o out/name [--formats pptx,html,pdf]
   python scripts/mq.py report DOC.md    -o out/name [--formats html,pdf] [--cover light|dark|none]

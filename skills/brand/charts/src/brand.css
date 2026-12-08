@@ -1,5 +1,5 @@
 /*
- * Map shadcn chart variables onto the MingfeiQ brand variables (--mq-*) from
+ * Map shadcn chart variables onto the Magic brand variables (--mq-*) from
  * tokens/tokens.css. Charts inherit whatever theme the host page loads
  * (default, MQ_THEME variants, or [data-theme="dark"] sections), so this bundle never needs
  * rebuilding when brand colours change.

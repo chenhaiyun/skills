@@ -1,10 +1,10 @@
-<img src="logo/logo.svg" height="40" alt="MingfeiQ">
+<img src="logo/logo.svg" height="40" alt="Magic">
 
-# MingfeiQ 品牌系统
+# Magic 品牌系统
 
-这里集中管理 MingfeiQ 的品牌色、字体、标志、版式，以及生成文档的工具。每份内容只写一次：演示稿输出 **PPT、HTML、PDF**，报告输出 **HTML 和 PDF**，图表统一使用 [shadcn/ui Chart](https://ui.shadcn.com/charts)。
+这里集中管理 Magic 的品牌色、字体、标志、版式，以及生成文档的工具。每份内容只写一次：演示稿输出 **PPT、HTML、PDF**，报告输出 **HTML 和 PDF**，图表统一使用 [shadcn/ui Chart](https://ui.shadcn.com/charts)。
 
-完整规范见 **[MingfeiQ-brand-guidelines.pdf](MingfeiQ-brand-guidelines.pdf)**（网页版 [MingfeiQ-brand-guidelines.html](MingfeiQ-brand-guidelines.html)，源文件 [guidelines.md](guidelines.md)）。
+完整规范见 **[Magic-brand-guidelines.pdf](Magic-brand-guidelines.pdf)**（网页版 [Magic-brand-guidelines.html](Magic-brand-guidelines.html)，源文件 [guidelines.md](guidelines.md)）。
 
 ## 速查（墨绿 · 松烟 Pine Ink）
 
@@ -32,6 +32,8 @@ PY=$(bash setup.sh | tail -1)
 ```bash
 $PY scripts/mq.py deck deck.json -o out/deck        # → deck.pptx  deck.html  deck.pdf
 ```
+
+调研报告可在 Markdown 文件头加入 `sources: true`。正文的引用会保留为可点击的链接，文末按首次引用顺序列出完整网址，重复来源只出现一次。
 
 **报告 / 文档**：用 Markdown 写（参考 [example-report.md](templates/report/example-report.md)）。
 

@@ -1,4 +1,4 @@
-"""Cover motif: the logo's cut square on grid paper and flat brand panels, seeded by the document title.
+"""Cover motif: the Magic monogram on grid paper and flat brand panels, seeded by the document title.
 
 The same title always gives the same picture, and different titles give different ones, so a cover
 needs no extra field. shapes() is the one geometry; svg() draws it for HTML and PDF, and deck_pptx.py

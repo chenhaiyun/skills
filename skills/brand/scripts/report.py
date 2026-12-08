@@ -1,4 +1,4 @@
-"""Markdown -> on-brand MingfeiQ report as HTML (self-contained web page) and/or A4 PDF.
+"""Markdown -> on-brand Magic report as HTML (self-contained web page) and/or A4 PDF.
 
 Used through `mq.py report`. Front matter (optional, between --- lines at the top):
   title: 企业 AI [[落地]]路线图     ([[...]] = highlighted in brand colour)
@@ -6,6 +6,7 @@ Used through `mq.py report`. Front matter (optional, between --- lines at the to
   footer: short title for the running footer (defaults to title)
   toc: true                             web version only: a numbered contents list on the left of wide
                                         screens (default false; the PDF never has one)
+  sources: true                         append cited web URLs in first-use order to HTML and PDF
 
 Markdown extras:
   # Heading                              numbered section (01, 02 ...; new page in PDF)
@@ -42,7 +43,9 @@ import html
 import json
 import re
 import tempfile
+from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import markdown
 
@@ -110,6 +113,48 @@ def body_html(md_src: str, base: Path) -> tuple[str, bool]:
     # local images become checked file:// URIs, so page() can verify them and the HTML can embed them
     out = re.sub(r'src="(?!(?:https?|data):)([^"]+)"', lambda m: f'src="{_local_image(m.group(1), base)}"', out)
     return number_figures(out), n_charts > 0
+
+
+class SourceLinks(HTMLParser):
+    """Collect the rendered links, including links inside tables and styled text."""
+
+    def __init__(self):
+        super().__init__()
+        self.sources: dict[str, str] = {}
+        self.href = ""
+        self.title = ""
+        self.label: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            attrs = dict(attrs)
+            self.href = attrs.get("href") or ""
+            self.title = attrs.get("title") or ""
+            self.label = []
+
+    def handle_data(self, data):
+        if self.href:
+            self.label.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self.href:
+            if self.href.lower().startswith(("http://", "https://")):
+                label = self.title or "".join(self.label).strip() or urlsplit(self.href).hostname or self.href
+                self.sources.setdefault(self.href, label)
+            self.href = ""
+
+
+def append_sources(body: str) -> str:
+    links = SourceLinks()
+    links.feed(body)
+    links.close()
+    if not links.sources:
+        return body
+    items = []
+    for url, label in links.sources.items():
+        escaped = html.escape(url)
+        items.append(f'<li>{html.escape(label)}<a href="{escaped}">{escaped}</a></li>')
+    return body + '\n<h1>参考来源</h1>\n<ol class="source-list">' + "\n".join(items) + "</ol>"
 
 
 def pixel_width(f: Path) -> int | None:
@@ -238,7 +283,7 @@ def cover_html(meta: dict, mode: str, web: bool = False) -> str:
     sub = f'<div class="subtitle">{hl(meta["subtitle"])}</div>' if meta.get("subtitle") else ""
     return (
         f'<section class="cover {mode}"{' data-theme="dark"' if mode == "dark" else ""}>'
-        f'<img class="logo" src="{logo.as_uri()}" alt="MingfeiQ">'
+        f'<img class="logo" src="{logo.as_uri()}" alt="Magic">'
         f'<div class="titles">' + (f'<div class="kicker">{html.escape(meta["kicker"])}</div>' if meta.get("kicker") else "") +
         f'<h1>{hl(meta.get("title", "Untitled"))}</h1>{sub}</div>'
         + (f'<div class="meta">{meta_html}</div>' if meta_html else "") + f"{art}</section>"
@@ -248,9 +293,9 @@ def cover_html(meta: dict, mode: str, web: bool = False) -> str:
 def web_page(meta: dict, body: str, cover: str, charts: bool) -> str:
     """Self-contained web version: cover hero, sticky header, readable column, footer."""
     title = meta.get("title", "Untitled")
-    header = (f'<header class="web-header"><img src="{(logo_dir() / "logo.svg").as_uri()}" alt="MingfeiQ">'
+    header = (f'<header class="web-header"><img src="{(logo_dir() / "logo.svg").as_uri()}" alt="Magic">'
               f'<span>{html.escape(meta.get("kicker", ""))}</span></header>')
-    footer = (f'<footer class="web-footer"><span>MingfeiQ</span>'
+    footer = (f'<footer class="web-footer"><span>Magic</span>'
               f'<span>{html.escape(strip_hl(meta.get("footer") or title))}</span></footer>')
     hero = cover_html(meta, cover, web=True) if cover != "none" else ""
     nav = script = ""
@@ -321,6 +366,10 @@ def build(md_path: Path, out_base: Path, formats: set[str], cover: str = "light"
     meta, md_src = parse_front_matter(token_placeholders(md_path.read_text(encoding="utf-8")))
     wants_toc(meta)  # a bad value stops a PDF-only build too
     body, charts = body_html(md_src, md_path.parent)
+    if meta.get("sources", "false") not in {"true", "false"}:
+        raise SystemExit("front matter sources: write true or false")
+    if meta.get("sources") == "true":
+        body = append_sources(body)
     images = linked_files(body)  # the only local files the rendered pages may load, besides the skill's
     out_base.parent.mkdir(parents=True, exist_ok=True)
     written = []
@@ -402,7 +451,7 @@ def _pdf(meta: dict, body: str, charts: bool, cover: str, out: Path, images: set
         for p in parts:
             for pg_ in PdfReader(str(p)).pages:
                 w.add_page(pg_)
-        w.add_metadata({"/Title": strip_hl(title), "/Author": meta.get("author", "MingfeiQ")})
+        w.add_metadata({"/Title": strip_hl(title), "/Author": meta.get("author", "Magic")})
         with out.open("wb") as f:
             w.write(f)
     return out

@@ -38,7 +38,7 @@ class Ctx:
 
     def chrome(self, idx: int, dark: bool) -> str:
         right = f'<span class="meta">{html.escape(strip_hl(self.spec["title"]))}</span>' if self.spec.get("title") else "<span></span>"
-        return (f'<img class="abs chrome-logo" src="{_logo(dark)}" alt="MingfeiQ">'
+        return (f'<img class="abs chrome-logo" src="{_logo(dark)}" alt="Magic">'
                 f'<div class="abs chrome-page meta mono">{idx:02d} / {self.total:02d}</div>'
                 f'<div class="abs chrome-foot"><span class="meta">{html.escape(self.footer)}</span>{right}</div>')
 
@@ -64,7 +64,7 @@ def s_cover(c: Ctx, d, i):
     return slide("t-cover dark", (
         art.replace('<svg ', f'<svg style="width:{PANEL_W:g}px;height:{art_h}px" ', 1)
         + (f'<div class="abs panel" style="width:{PANEL_W:g}px;height:{PANEL_TEXT_H}px"></div>' if d.get("panel_text") else "")
-        + f'<img class="abs logo" src="{_logo(True)}" alt="MingfeiQ">'
+        + f'<img class="abs logo" src="{_logo(True)}" alt="Magic">'
         + '<div class="abs main">'
         + (f'<div class="k">{hl(d["kicker"])}</div>' if d.get("kicker") else "")
         + f'<h1 class="display">{hl(d["title"])}</h1>'
@@ -85,7 +85,7 @@ def s_agenda(c: Ctx, d, i):
 
 def s_section(c: Ctx, d, i):
     return slide("t-section brand", (
-        f'<img class="abs logo" src="{_logo(True, white=True)}" alt="MingfeiQ">'
+        f'<img class="abs logo" src="{_logo(True, white=True)}" alt="Magic">'
         f'<div class="abs chrome-page meta mono">{i:02d} / {c.total:02d}</div>'
         f'<div class="abs num">{html.escape(str(d.get("number", f"{i:02d}")))}</div>'
         f'<h2 class="abs title ttl">{hl(d["title"])}</h2>'
@@ -156,7 +156,7 @@ def s_quote(c: Ctx, d, i):
 def s_closing(c: Ctx, d, i):
     contacts = "<br>".join(html.escape(x) for x in d.get("contacts", []))
     return slide("t-closing dark",
-                 f'<img class="abs logo" src="{_logo(True)}" alt="MingfeiQ">'
+                 f'<img class="abs logo" src="{_logo(True)}" alt="Magic">'
                  f'<h2 class="abs display">{hl(d.get("title", "谢谢"))}</h2>'
                  + (f'<p class="abs body sub">{hl(d["subtitle"])}</p>' if d.get("subtitle") else "")
                  + f'<div class="abs contacts">{contacts}</div>')
@@ -202,7 +202,7 @@ def _description(spec: dict) -> str:
 
 def build(spec: dict, out_base: Path, formats: set[str]) -> list[Path]:
     slides, charts = render_slides(spec)
-    title = spec.get("title", "MingfeiQ")
+    title = spec.get("title", "Magic")
     out_base.parent.mkdir(parents=True, exist_ok=True)
     written = []
     if "html" in formats:
