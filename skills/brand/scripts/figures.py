@@ -300,10 +300,10 @@ class Figure:
         self.parts.append(f'<line x1="{x1:g}" y1="{y1:g}" x2="{x2:g}" y2="{y2:g}" stroke="{MUTED}" stroke-width="{width:g}"/>')
 
     def cell(self, x, y, w, h, step, s):
-        """A heatmap cell in primary-scale `step` with its value; white text from step 400."""
+        """A heatmap cell in primary-scale `step` with a label in the higher-contrast text colour."""
         self.parts.append(f'<rect x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" fill="{P[step]}"/>')
         self.marks.append((x, y, x + w, y + h))
-        self.text(x + w / 2, y + h / 2 + 5, s, 15, WHITE if int(step) >= 400 else None, 500, "middle", "mono", over=True)
+        self.text(x + w / 2, y + h / 2 + 5, s, 15, WHITE if contrast(P[step], WHITE) >= contrast(P[step], FG) else FG, 500, "middle", "mono", over=True)
 
     def swatch(self, x, y, color, size=16):
         self.parts.append(f'<rect x="{x:g}" y="{y:g}" width="{size}" height="{size}" rx="3" fill="{color}"/>')
@@ -536,7 +536,7 @@ def _plain(svg: str, scale: float = 1) -> str:
 
 
 # ------------------------------------------------------------------ samples drawn with Figure
-NAMES = ["松烟", "灰绿", "暗金", "蓝", "赭红", "灰"]  # the chart colours in order, as guidelines.md names them
+NAMES = ["海蓝", "湖蓝", "冰蓝", "靛蓝", "雾蓝", "蓝灰"]  # the chart colours in order, as guidelines.md names them
 
 
 def flow() -> Figure:
@@ -591,7 +591,8 @@ def arch() -> Figure:
 
 def scatter() -> Figure:
     """The primary scale: each step's luminance against its contrast with white."""
-    f = Figure("主色色阶从 400 起能在白底上写小字", sub="十级色阶的相对亮度和对白底的对比度")
+    first = next(k for k, v in P.items() if contrast(v, WHITE) >= 4.5)
+    f = Figure(f"主色色阶从 {first} 起能在白底上写小字", sub="十级色阶的相对亮度和对白底的对比度")
     x0, y0, x1, y1 = f.area
     ax = Axes(f, (x0 + 56, y0 + 30, x1 - 12, y1 - 56), x=(0, 1), y=(0, 20))
     ax.yticks([0, 5, 10, 15, 20], label="对白底的对比度")
@@ -601,19 +602,19 @@ def scatter() -> Figure:
     f.text(ax.x0 + 12, ax.Y(4.5) + 24, "低于 4.5:1，只做底色和线", 15, "muted")
     pts = [(k, luminance(v), contrast(v, WHITE)) for k, v in P.items()]
     for k, lum, cr in pts:
-        f.dot(ax.X(lum), ax.Y(cr), 7 if k == "400" else 5.5, "solid" if cr >= 4.5 else "muted")
-        if k != "400":
+        f.dot(ax.X(lum), ax.Y(cr), 7 if k == first else 5.5, "solid" if cr >= 4.5 else "muted")
+        if k != first:
             f.text(ax.X(lum) + 10, ax.Y(cr) - 8, k, 15, "muted", halo=True)
-    lum4, cr4 = next((lum, cr) for k, lum, cr in pts if k == "400")
-    f.note(ax.X(lum4) + 46, ax.Y(cr4) - 76, "400 是第一个过线的", sub=f"对白底 {cr4:.1f}:1，能写小字",
-           leader=(ax.X(lum4) + 6, ax.Y(cr4) - 8))
+    lum_first, ratio = next((lum, cr) for k, lum, cr in pts if k == first)
+    f.note(ax.X(lum_first) + 46, ax.Y(ratio) - 76, f"{first} 是第一个过线的", sub=f"对白底 {ratio:.1f}:1，能写小字",
+           leader=(ax.X(lum_first) + 6, ax.Y(ratio) - 8))
     return f
 
 
 def dumbbell() -> Figure:
     """Each chart colour's contrast on the light and on the dark page background."""
-    f = Figure(f"松烟在深色页面上只有 {contrast(C['chart'][0], C['dark']['bg']):.1f}:1",
-               sub="六个图表色对两种页面背景的对比度；深色页面改用亮松烟")
+    f = Figure(f"海蓝在深色页面上只有 {contrast(C['chart'][0], C['dark']['bg']):.1f}:1",
+               sub="六个图表色对两种页面背景的对比度；深色页面改用亮海蓝")
     rows = [(n, contrast(c, L["bg"]), contrast(c, C["dark"]["bg"])) for n, c in zip(NAMES, C["chart"])]
     x0, y0, x1, y1 = f.area
     ax = Axes(f, (x0 + 70, y0 + 34, x1 - 120, y1 - 56), x=(1, 10))

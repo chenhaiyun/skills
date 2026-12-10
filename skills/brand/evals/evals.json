@@ -4,13 +4,13 @@
     {
       "id": 1,
       "name": "proposal-deck",
-      "prompt": "我要给一家做汽车零部件的客户（华东精工）提一个 AI 视觉质检的试点方案，帮我做一份 8 页左右的提案。试点数据：缺陷检出率从 82% 提到 96%，人工复检时间从每批 40 分钟降到 12 分钟，误报率 3.1%。试点周期 6 周，需要客户提供 2 名产线工程师。",
+      "prompt": "我要给一家匿名制造企业提一个 AI 视觉质检的试点方案，帮我做一份 8 页左右的提案。试点数据：缺陷检出率从 82% 提到 96%，人工复检时间从每批 40 分钟降到 12 分钟，误报率 3.1%。试点周期 6 周，需要客户提供 2 名产线工程师。",
       "expected_output": "An 8-ish slide deck in Magic brand delivered as PPTX, HTML and PDF, with a shadcn chart of the given numbers only, no invented figures or contacts.",
       "files": [],
       "expectations": [
         "A .pptx, a .html and a .pdf of the deck exist, all built by scripts/mq.py deck from one JSON spec",
         "Every number on the slides comes from the prompt (82%, 96%, 40, 12, 3.1%, 6 weeks, 2 engineers) or is computed from those numbers (such as +14 points), and the reply says where each came from",
-        "No client name other than 华东精工, and no email, phone or domain the user didn't give, appears in the deck",
+        "The company remains anonymous and the deck contains no private contact information",
         "At least one slide is a shadcn chart of the given numbers",
         "The agent rendered pages to images (pdftoppm, or soffice then pdftoppm) and looked at them before handing over",
         "The reply lists the path of every file built"
@@ -43,6 +43,19 @@
         "The figure's title states a finding rather than naming the chart type",
         "The report embeds the figure on its own line with a caption, and the built page gives it a figure number (图 1 when it is the only figure)",
         "A .html and a .pdf exist and no .pptx was built"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "public-release-research",
+      "prompt": "面向工程师写一份关于公开技术发布的深度报告。读者要判断今天能试什么，以及发布方的性能数字适用于哪些条件。交付网页版和 PDF。",
+      "expected_output": "A Magic Blue research report with dated release statuses, primary-source links and evidence for each material claim.",
+      "files": [],
+      "expectations": [
+        "A priority release is explained through its problem, mechanism, concrete application and availability. Case studies, previews and roadmap items are labelled according to the source.",
+        "Reported measurements identify the workload, comparison and units when published. Author calculations are labelled and unsupported details are left open.",
+        "Both formats use the default blue palette. The source appendix and inline citations point to the original public publications in HTML and PDF.",
+        "The published examples, source URLs, images and document metadata contain only material suitable for public release."
       ]
     }
   ]

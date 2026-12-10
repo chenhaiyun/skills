@@ -2,7 +2,7 @@
  * floor: 0 FAIL · fixed: 109 FAIL and 58 REFLEX across 3 pages (7a, 19, 26a, 26b, 34, 38i, 40, 47b, 48, 50, 54, 63, 64, 67, 72) · structural: printed, not rebuilt (44c, 59, 77, 79)
  * built: the project · redesign: polish · v2.0.0 */
 /* Hallmark · waive 38iii · one .hl word, once per page, in the cover h1 only · the brand rule driven by tokens.json colours one word in the cover title and keeps every other heading one colour */
-/* Hallmark · dismissed 40 · th renders #1F4D3F on #EFF3F2 at 8.6:1 and .dont span #C4472D on #FFFFFF at 4.9:1; the static read took --mq-primary-text and --mq-surface from the dark block */
+/* Hallmark · dismissed 40 · th renders #174F96 on #EEF5FC at 7.4:1 and .dont span #C4472D on #FFFFFF at 4.9:1; the static read took --mq-primary-text and --mq-surface from the dark block */
 /* Hallmark · dismissed 41 · blockquote and .bg-dark set color; blockquote sits on the light --mq-tint, the L 23% value is the [data-theme="dark"] tint */
 /* Hallmark · reworded "中性色：浅色模式 / 深色模式" to "浅色和深色中性色" · copy_lint colon-reveal names colon headings */
 /* Hallmark · dismissed F18 · data-slot="card-header" and data-slot="card-title" are the shadcn Card around each chart: shadcn marks its component parts with data-slot, and these hold the chart title text, not an image */

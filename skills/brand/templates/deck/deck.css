@@ -2,7 +2,7 @@
  * floor: 0 FAIL · fixed: 109 FAIL and 58 REFLEX across 3 pages (7a, 19, 26a, 26b, 34, 38i, 40, 47b, 48, 50, 54, 63, 64, 67, 72) · structural: printed, not rebuilt (44c, 59, 77, 79)
  * built: the project · redesign: polish · v2.0.0 */
 /* Hallmark · waive 71 · every slide title sits at y 110 on the fixed 1280x720 grid · slide titles share one grid with the PPTX file, so moving them here would split the HTML deck from the PPTX deck */
-/* Hallmark · dismissed 40 · .t-table th renders #1F4D3F on #EFF3F2 at 8.6:1; the static read took --mq-primary-text from the dark block */
+/* Hallmark · dismissed 40 · .t-table th renders #174F96 on #EEF5FC at 7.4:1; the static read took --mq-primary-text from the dark block */
 /* Hallmark · dismissed 41 · .slide.dark and .t-cards .card render light --mq-surface or dark --mq-bg with --mq-fg set; the static read took the [data-theme="dark"] values for both */
 /* Hallmark · dismissed 59 · the 13 "sections" are 16:9 slides of one deck, each a fixed page, not sections of a scrolling page */
 /* Hallmark · dismissed F18 · data-slot="card-header" and data-slot="card-title" are the shadcn Card around each chart: shadcn marks its component parts with data-slot, and these hold the chart title text, not an image */

@@ -56,7 +56,7 @@ class CopyLint(unittest.TestCase):
         self.assertNotIn("warn:exclaim", lint_text("![图](a.png)"))
 
     def test_deck_contacts_and_table_cells_are_read(self):
-        deck = {"slides": [{"type": "closing", "contacts": ["hi@fake.com"]},
+        deck = {"slides": [{"type": "closing", "contacts": ["reader@example.org"]},
                            {"type": "table", "title": "t", "columns": ["a"], "rows": [["赋能"]]}]}
         found = lint_text(json.dumps(deck, ensure_ascii=False), ".json")
         self.assertIn("slop-word", found)
