@@ -4,8 +4,8 @@ Used through `mq.py report`. Front matter (optional, between --- lines at the to
   title: 企业 AI [[落地]]路线图     ([[...]] = highlighted in brand colour)
   subtitle / kicker / author / date / client
   footer: short title for the running footer (defaults to title)
-  toc: true                             web version only: a numbered contents list on the left of wide
-                                        screens (default false; the PDF never has one)
+  toc: true                             show a numbered contents list on wide screens and add PDF
+                                        heading bookmarks (default false)
   sources: true                         append cited web URLs in first-use order to HTML and PDF
 
 Markdown extras:
@@ -415,7 +415,7 @@ def _check_web(p: Path) -> None:
 
 def _pdf(meta: dict, body: str, charts: bool, cover: str, out: Path, images: set[Path]) -> Path:
     from playwright.sync_api import sync_playwright
-    from pypdf import PdfReader, PdfWriter
+    from pypdf import PdfWriter
 
     header, footer = header_footer(meta)
     title = meta.get("title", "")
@@ -443,14 +443,15 @@ def _pdf(meta: dict, body: str, charts: bool, cover: str, out: Path, images: set
         if cover != "none":
             parts.append(to_pdf(page(title, cover_html(meta, cover), [REPORT_CSS], inline=False, charts=False),
                                 "cover", margin={"top": "0", "bottom": "0", "left": "0", "right": "0"}))
+        bookmarks = wants_toc(meta)
         parts.append(to_pdf(page(title, f"<main>{body}</main>", [REPORT_CSS], inline=False, charts=charts, static=True),
-                            "body", display_header_footer=True, header_template=header, footer_template=footer,
+                            "body", tagged=bookmarks, outline=bookmarks,
+                            display_header_footer=True, header_template=header, footer_template=footer,
                             margin={"top": "24mm", "bottom": "20mm", "left": "22mm", "right": "22mm"}))
         browser.close()
         w = PdfWriter()
-        for p in parts:
-            for pg_ in PdfReader(str(p)).pages:
-                w.add_page(pg_)
+        for part in parts:
+            w.append(part, import_outline=bookmarks)
         w.add_metadata({"/Title": strip_hl(title), "/Author": meta.get("author", "Magic")})
         with out.open("wb") as f:
             w.write(f)

@@ -6,16 +6,16 @@
 
 完整规范见 **[Magic-brand-guidelines.pdf](Magic-brand-guidelines.pdf)**（网页版 [Magic-brand-guidelines.html](Magic-brand-guidelines.html)，源文件 [guidelines.md](guidelines.md)）。
 
-## 速查（墨绿 · 松烟 Pine Ink）
+## 速查（海蓝 · Magic Blue）
 
 | | |
 |---|---|
-| 主色 松烟 | `#1F4D3F`（深色背景上用 `#3F9D80`） |
-| 辅色 灰绿 | `#6E8F82`（仅用于图形） |
-| 强调 暗金 | `#C9A24A`（仅用于图形） |
-| 浅色中性 | bg `#F7F8F8` · surface `#FFFFFF` · border `#DEE3E1` · muted `#5F736C` · fg `#18201D` |
-| 深色中性 | bg `#0F1413` · surface `#1A211E` · border `#333D3A` · muted `#91A19C` · fg `#ECEEED` |
-| 图表色序 | `#1F4D3F` `#6E8F82` `#C9A24A` `#4B6F8F` `#B0674E` `#8C928E` |
+| 主色 海蓝 | `#174F96`（深色背景上用 `#84BCF4`） |
+| 辅色 钢蓝 | `#497CB4`（仅用于图形） |
+| 强调 天蓝 | `#4EA5DC`（仅用于图形） |
+| 浅色中性 | bg `#F5F8FC` · surface `#FFFFFF` · border `#D7E3F1` · muted `#536A82` · fg `#162B42` |
+| 深色中性 | bg `#0D1C30` · surface `#162A44` · border `#2D4763` · muted `#A4BCD3` · fg `#EAF3FC` |
+| 图表色序 | `#174F96` `#4E88C7` `#86BCE7` `#355C93` `#6497B1` `#7D8FA9` |
 | 字体 | 标题 Space Grotesk · 正文 Inter · 代码 JetBrains Mono · 中文 思源黑体 |
 | 用色比例 | 中性 70% / 深色 20% / 品牌色 10% |
 
@@ -33,7 +33,7 @@ PY=$(bash setup.sh | tail -1)
 $PY scripts/mq.py deck deck.json -o out/deck        # → deck.pptx  deck.html  deck.pdf
 ```
 
-调研报告可在 Markdown 文件头加入 `sources: true`。正文的引用会保留为可点击的链接，文末按首次引用顺序列出完整网址，重复来源只出现一次。
+调研报告在 Markdown 文件头启用 `sources: true`。正文的引用会保留为可点击的链接，文末按首次引用顺序列出完整网址，重复来源只出现一次。
 
 **报告 / 文档**：用 Markdown 写（参考 [example-report.md](templates/report/example-report.md)）。
 
@@ -42,7 +42,7 @@ $PY scripts/mq.py report report.md -o out/report    # → report.html  report.pd
 $PY scripts/mq.py report report.md -o out/report --cover dark
 ```
 
-报告里单独成行的图片写成 `![说明](图片.png)`，和图表一起按顺序自动编号“图 1、图 2”，方括号里的说明就是图注，不写会停止构建。图片最多按像素宽度的一半显示，所以截图和 PNG 要按 2 倍导出，宽 1680 px 正好铺满图卡。网页版需要目录时，在 front matter 里加 `toc: true`。封面图形由标题自动生成。
+报告里单独成行的图片写成 `![说明](图片.png)`，和图表一起按顺序自动编号“图 1、图 2”，方括号里的说明就是图注，不写会停止构建。图片最多按像素宽度的一半显示，所以截图和 PNG 要按 2 倍导出，宽 1680 px 正好铺满图卡。长报告在文件头启用 `toc: true`，即可生成网页目录和 PDF 章节书签。封面图形由标题自动生成。
 
 **插画和配图**：正文里的图都用同一个框架：底色画布、图里写结论的标题、白色面板，只强调一处。图表用 ```` ```chart ```` 代码块，在报告里自动套上框架，`threshold`、`note`、`conclusion` 三个字段用来在图上标出结论。其他图（散点、流程图、架构图、对话……）用 `scripts/figures.py` 里的 `Figure` 画，保存时会检查字有没有重叠、出界或压线。每类图怎么做写在品牌规范的“插画与配图”一节，[templates/figures/](templates/figures/) 里的样板都是用 `Figure` 画的。
 

@@ -19,7 +19,7 @@ Anything that goes out under the Magic name uses this skill's toolkit. Don't han
 - **Overflow check**: `report.py` opens the built web page at 1280 px and the PDF body at its column width, and stops when an element in `<main>` sticks out of its parent's content box (`htmlkit.check_overflow`). Only `.mq-figure` and `.mq-chart-slot` may use their negative margins to widen to 880 px. Boxes that scroll are skipped; boxes that clip (figure cards, print `pre`) are checked inside. Fix the figure or the HTML, not the check.
 - **Mono**: JetBrains Mono sets code and the numbers that label or count: section numbers, figure numbers, page numbers, cover dates, agenda numbers and numeric table columns (`---:` in Markdown, `numeric` in a deck table). Big stat numbers stay in the display font.
 - **HTML components**: link `tokens/tokens.css` and use the `--mq-*` variables.
-- The default brand is 墨绿 · 松烟 (Pine Ink). `MQ_THEME=<name>` switches to a variant in `tokens/themes/` (ochre, moss, ink-teal, ink-dai). Use a variant only when the user asks for it.
+- The default brand is 海蓝 (Magic Blue). `MQ_THEME=<name>` switches to a variant in `tokens/themes/` (ochre, moss, ink-teal, ink-dai). Use a variant only when the user asks for it.
 - Values live in `tokens/tokens.json`. After editing it, run `PY=<python> scripts/build_all.sh`, which also regenerates `SKILL.md` and `references/` (edit `templates/skill/SKILL.src.md`, never `SKILL.md`). `guidelines.md` reads tokens via `{{...}}` placeholders, so don't paste hex codes into it.
 - Run the fast checks before committing: `$PY -m unittest discover tests` (no browser, a second or two), and `npx tsc --noEmit -p tsconfig.app.json` in `charts` when chart code changed.
 - Python dependencies are in `requirements.txt`. Rendering also needs a system Chromium. Node is only needed to rebuild the chart bundle.
@@ -33,5 +33,5 @@ Copy rules (guidelines.md, section 文案, adapted from taste-skill's copy layer
 - Each title states the conclusion or names the thing; a figure's title (chart card or `Figure`) states its finding. Don't use slogan shapes: two-fragment titles ("X，Y"), colon reveals, "不是……而是……" (each has a small per-document budget the lint counts).
 - Kickers (eyebrows) are optional, 2–3 per document at most, and sentence case: no uppercase English labels.
 - No virtue words about ourselves (专业, 高效, 用心). Write the fact instead.
-- Closing pages give contact details or a next step, never a slogan. Print only contact details the user gave: no invented domains or emails.
+- Closing pages give contact details or a next step, never a slogan. Use an official public resource for contact details. Follow the publication checks in SKILL.md for public research and examples.
 - Put a half-width space between Chinese and Latin text or numbers, and use full-width Chinese punctuation.

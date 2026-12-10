@@ -5,11 +5,12 @@ kicker: 品牌规范 v1.4
 author: Magic
 date: 2026.12
 footer: 品牌规范 v1.4
+toc: true
 ---
 
 # 品牌核心
 
-<p class="lead">Magic 是一个技术与 AI 咨询的个人品牌。这份规范定它在 PPT、HTML 和 PDF 里的颜色、字体、标志和版式。主色是偏青的墨绿 {{color.brand.primary}}，叫“松烟”。</p>
+<p class="lead">Magic 是一个技术与 AI 咨询的个人品牌。这份规范定它在 PPT、HTML 和 PDF 里的颜色、字体、标志和版式。主色是蓝色 {{color.brand.primary}}，叫“海蓝”。</p>
 
 ## 用色比例
 
@@ -59,10 +60,10 @@ footer: 品牌规范 v1.4
 ## 品牌色
 
 <div class="swatches">
-<div style="--c:{{var:color.brand.primary}}"><b>松烟 Primary</b><code>{{color.brand.primary}}</code><span>标志、标题强调、关键数据、章节页、小号彩色文字（{{contrast:color.brand.primary|#FFFFFF}}:1）</span></div>
-<div style="--c:{{var:color.dark.primary}}"><b>亮松烟 Dark Primary</b><code>{{color.dark.primary}}</code><span>深色背景上的品牌色（{{contrast:color.dark.primary|color.dark.bg}}:1）</span></div>
-<div style="--c:{{var:color.brand.secondary}}"><b>灰绿 Secondary</b><code>{{color.brand.secondary}}</code><span>第二数据系列、辅助图形，仅用于图形</span></div>
-<div style="--c:{{var:color.brand.accent}}"><b>暗金 Accent</b><code>{{color.brand.accent}}</code><span>点缀线条、关键洞察标记，仅用于图形</span></div>
+<div style="--c:{{var:color.brand.primary}}"><b>海蓝 Primary</b><code>{{color.brand.primary}}</code><span>标志、标题强调、关键数据、章节页、小号彩色文字（{{contrast:color.brand.primary|#FFFFFF}}:1）</span></div>
+<div style="--c:{{var:color.dark.primary}}"><b>亮海蓝 Dark Primary</b><code>{{color.dark.primary}}</code><span>深色背景上的品牌色（{{contrast:color.dark.primary|color.dark.bg}}:1）</span></div>
+<div style="--c:{{var:color.brand.secondary}}"><b>钢蓝 Secondary</b><code>{{color.brand.secondary}}</code><span>第二数据系列、辅助图形，仅用于图形</span></div>
+<div style="--c:{{var:color.brand.accent}}"><b>天蓝 Accent</b><code>{{color.brand.accent}}</code><span>点缀线条、关键洞察标记，仅用于图形</span></div>
 </div>
 
 ## 浅色和深色中性色
@@ -100,7 +101,7 @@ footer: 品牌规范 v1.4
 - 多系列按 1→6 顺序取色，超过 6 个系列请合并为“其他”。
 - 单系列图表用 **色阶 200 打底 + 主色高亮关键项**，让读者一眼看到结论。
 - 网格线用 border 色，坐标文字用 muted 色；图下方注明“来源：…”。
-- **图卡标题写结论**：写“松烟对白底的对比度最高”，不写“图表色对比度”。说明行写范围和单位。
+- **图卡标题写结论**：写“海蓝对白底的对比度最高”，不写“图表色对比度”。说明行写范围和单位。
 
 ## 对比度规则
 
@@ -108,11 +109,11 @@ footer: 品牌规范 v1.4
 |---|---:|---|
 | fg {{color.light.fg}} / bg {{color.light.bg}} | {{contrast:color.light.fg|color.light.bg}} | 所有文字 |
 | muted {{color.light.muted}} / bg | {{contrast:color.light.muted|color.light.bg}} | 次要文字、注释 |
-| 松烟 {{color.brand.primary}} / 白 | {{contrast:color.brand.primary|#FFFFFF}} | 标题、强调、小号彩色文字、链接 |
-| 白 / 松烟 {{color.brand.primary}} | {{contrast:#FFFFFF|color.brand.primary}} | 章节页、品牌色块上的文字 |
-| 亮松烟 {{color.dark.primary}} / 深色 bg | {{contrast:color.dark.primary|color.dark.bg}} | 深色页面上的强调、大数字 |
-| 灰绿 {{color.brand.secondary}} / 白 | {{contrast:color.brand.secondary|#FFFFFF}} | 只用于图形，不用于文字 |
-| 暗金 {{color.brand.accent}} / 白 | {{contrast:color.brand.accent|#FFFFFF}} | 只用于图形，不用于文字 |
+| 海蓝 {{color.brand.primary}} / 白 | {{contrast:color.brand.primary|#FFFFFF}} | 标题、强调、小号彩色文字、链接 |
+| 白 / 海蓝 {{color.brand.primary}} | {{contrast:#FFFFFF|color.brand.primary}} | 章节页、品牌色块上的文字 |
+| 亮海蓝 {{color.dark.primary}} / 深色 bg | {{contrast:color.dark.primary|color.dark.bg}} | 深色页面上的强调、大数字 |
+| 钢蓝 {{color.brand.secondary}} / 白 | {{contrast:color.brand.secondary|#FFFFFF}} | 只用于图形，不用于文字 |
+| 天蓝 {{color.brand.accent}} / 白 | {{contrast:color.brand.accent|#FFFFFF}} | 只用于图形，不用于文字 |
 
 # 字体
 
@@ -166,10 +167,10 @@ footer: 品牌规范 v1.4
 | 部分 | 规则 |
 |---|---|
 | 画布 | 整张图铺 tint 色（{{color.light.tint}}），宽 960，默认高 540（16:9），可在 360 到 640 之间调整。面板离画布边 22。 |
-| 标题 | 写这张图的结论，不写主题：写“只有松烟和蓝能在白底上写正文”，不写“图表色对比度”。标题字体 30 号粗体，居中，一行写完。 |
+| 标题 | 写这张图的结论，不写主题：写“海蓝对白底的对比度为 {{contrast:color.brand.primary|#FFFFFF}}:1”，不写“图表色对比度”。标题字体 30 号粗体，居中，一行写完。 |
 | 副标题 | 可选，写口径、样本量或怎么读这张图，正文字体 16 号，fg 色。 |
 | 面板 | 白色，圆角 14，图表和图解都画在面板里，离面板边 24。对比两三种情况时，在面板里并排放两三个分栏（`zone`）。 |
-| 结论带 | 可选，一句话，放在面板底部，高 52，暗金调浅做底色，19 号半粗居中。一张图最多一条。 |
+| 结论带 | 可选，一句话，放在面板底部，高 52，天蓝调浅做底色，19 号半粗居中。一张图最多一条。 |
 | 颜色 | 框、底色和线用中性色：框填 bg 色、描边色阶 300，字用 fg 和 muted，线用 muted。数据本身按数据图表的规则取色，比如过线的柱子和点用主色、其余变浅。 |
 | 重点和标注 | 一张图只有一处重点：一个重点框（主色描边、色阶 50 底、主色字，不用实心填充），或一句主色标注。每张图至少在图上写出一处结论：阈值线和它的含义、重点上的一句标注、线尾或柱旁的数值。 |
 | 字号 | 最小 15（PDF 里约 7 pt，网页上约 13 px）；标签 15 到 17，框的名称 18。 |
@@ -182,8 +183,8 @@ footer: 品牌规范 v1.4
 
 报告封面的下方和演示稿封面的右侧，是由 `scripts/motif.py` 生成的图形，不需要手画或另找图片。
 
-- **组成**：两到三块面板。一块是方格纸加一个大的M 形标记，一块是品牌色平涂加一个白色M 形标记，一块是一片小M 形标记，其中一个用暗金。
-- **颜色**：只用主色色阶、灰绿、暗金、图表蓝和白色，深色封面的底色和格线换成深色中性色；暗金每张最多一处。
+- **组成**：两到三块面板。一块是方格纸加一个大的M 形标记，一块是品牌色平涂加一个白色M 形标记，一块是一片小M 形标记，其中一个用天蓝。
+- **颜色**：只用主色色阶、钢蓝、天蓝、图表蓝和白色，深色封面的底色和格线换成深色中性色；天蓝每张最多一处。
 - **由标题决定**：同一个标题每次生成的图形一样，换标题就换图形，不需要额外设置。
 
 ## 插画
@@ -196,7 +197,7 @@ footer: 品牌规范 v1.4
 |---|---|
 | 构成 | 两到三块面板，每块只用一种材料：方格纸、平涂色块、小M 形标记阵列。面板沿长边切分，不叠放、不倾斜。 |
 | 隐喻物件 | 一张最多一个，用平涂几何形画，不描边、不加阴影，填主色或白色。物件和主题一一对应，例如锁对应安全、钥匙对应权限、尺子对应评测、漏斗对应筛选。 |
-| 颜色 | 只用主色色阶、灰绿、图表蓝、暗金和白色；暗金每张最多一处。没有渐变，也没有半透明叠色。 |
+| 颜色 | 只用主色色阶、钢蓝、图表蓝、天蓝和白色；天蓝每张最多一处。没有渐变，也没有半透明叠色。 |
 | 方格纸 | 格距是短边的 1/9，线宽是格距的 1/40，线色是色阶 200，和封面图形一样。 |
 | 方图和横图 | 方图 1280 × 1280，横图 2000 × 1125，分别构图，不从一张裁出另一张（见下面的 `illus-key.svg` 和 `illus-key-wide.svg`）。 |
 | 不用的东西 | 照片拼贴、渐变和发光、3D 渲染、AI 生成图、图库人物和握手、机器人、大脑、电路板光效、地球、火箭、emoji 和卡通图标。 |
@@ -220,7 +221,7 @@ footer: 品牌规范 v1.4
 | 散点 | 两个数值之间的关系 | `Figure` + `Axes`，见 `scatter.svg` | 点半径 5 到 7；过线的点用主色，其余用色阶 300；标签最多 10 个，点多时只给极值和重点写；阈值线用 fg 色虚线，线下的区域铺 bg 色并写明含义。 |
 | 点图、哑铃图 | 同一类别的两个值对比，比如前后、两组 | `Figure` + `Axes`，见 `dumbbell.svg` | 一端实心主色，一端空心，用框起来的图例说明；数值写在点旁，用等宽字；要讲的那一行铺色阶 50 底色。 |
 | 分布 | 看一组数值的离散程度，用直方图或箱线图 | `Figure` + `Axes` | 箱体填色阶 100、描边色阶 400，中位线 2 px 主色；叠加原始点时点半径 2，用色阶 300。 |
-| 热力图 | 两组类别交叉的数值 | `Figure`，见 `heatmap.svg` | 只用主色色阶 50 到 500，分 5 到 6 档，按格内显示的数值分档；格内写数值，色阶 400 以上的格子用白字；格间留 2 px 缝；行和列都写名称或色块，不只靠颜色。 |
+| 热力图 | 两组类别交叉的数值 | `Figure`，见 `heatmap.svg` | 只用主色色阶 50 到 500，分 5 到 6 档，按格内显示的数值分档；格内写数值，按填色与文字的对比度选深色字或白字；格间留 2 px 缝；行和列都写名称或色块，不只靠颜色。 |
 | 地图 | 按地区比较 | `Figure` | 用等大方块拼的瓦片地图，不画真实地形；主色色阶分 4 档；图例写清每档的区间。 |
 | 树图、桑基 | 很多部分占整体，或从一组类别流到另一组 | `Figure` | 少用。树图在部分超过 5 个时代替环形；桑基的流带用色阶 200，要讲的那条用主色。 |
 
@@ -290,7 +291,7 @@ footer: 品牌规范 v1.4
 - 左右边距 0.75 in，顶部 0.6 in，底部 0.5 in；12 栏网格，栏间距 0.25 in。
 - 固定元素：左上角标志，右上角页码 `03 / 12`，右下角演示标题。页码用等宽字，标题用正文字体，都用次要文字色。
 - 封面右侧的面板是封面图形，见“插画与配图”。
-- 节奏：深色封面 → 浅色内容页 → 墨绿章节页 → 深色重点页（大数字）→ 深色结尾页。
+- 节奏：深色封面 → 浅色内容页 → 海蓝章节页 → 深色重点页（大数字）→ 深色结尾页。
 - 每页结构：标题（一句话结论）→ 内容区。用 `[[…]]` 给一个词上色只用在封面标题，内容页的标题整句同色。眉题可选，一份演示里最多用两三次。
 
 可用的页面类型：封面、目录、章节、要点、卡片（2 至 4 列）、图表、表格、大数字、引言、结尾。
@@ -305,7 +306,7 @@ footer: 品牌规范 v1.4
 ## 网页版报告
 
 - 正文栏宽 680 px，正文直接放在页面底色上；图表和图片的卡片加宽到 880 px，和封面同宽。
-- 目录可选：front matter 写 `toc: true` 时，宽屏左侧显示编号目录，滚动时标出当前一节；默认不显示，PDF 里也没有。
+- 目录可选：front matter 写 `toc: true` 时，宽屏左侧显示编号目录，滚动时标出当前一节；PDF 阅读器提供对应的章节书签。
 
 # 文案
 
@@ -313,12 +314,12 @@ footer: 品牌规范 v1.4
 
 ## 写法
 
-- **标题写结论或名称**；图的标题（图表卡片和 `Figure` 的标题）只写结论，里面要有具体的名词或数字，例如“松烟对白底的对比度是 {{contrast:color.brand.primary|#FFFFFF}}:1”。不写“三阶段方法，6 个月见效”这种两段式口号。
+- **标题写结论或名称**；图的标题（图表卡片和 `Figure` 的标题）只写结论，里面要有具体的名词或数字，例如“海蓝对白底的对比度是 {{contrast:color.brand.primary|#FFFFFF}}:1”。不写“三阶段方法，6 个月见效”这种两段式口号。
 - **数字必须有来源**，写进句子里并带单位。没有来源的百分比、客户数、案例和引言一律不写。
 - **不加“示例数据”“仅供参考”之类的标注。** 没有真实数据，就不放这张图表或这个数字。
 - **用事实代替形容词。** 不写“专业”“高效”“用心”，改写成它们指向的具体事实。
 - **结尾页不写口号**，放联系方式或下一步。
-- **只写真实的联系方式。** 网址、邮箱、电话没有确定之前就不写。
+- **对外引用使用公开地址。** 发布前检查正文、图片、链接目标和文档属性，清除私人联系方式、内部地址和访问凭据。
 
 ## 每份文档的用量上限
 

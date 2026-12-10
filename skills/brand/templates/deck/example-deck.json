@@ -35,9 +35,9 @@
     },
     {
       "type": "chart",
-      "title": "松烟对白底的对比度最高，{{contrast:color.brand.primary|#FFFFFF}}:1",
+      "title": "主色对白底的对比度，{{contrast:color.brand.primary|#FFFFFF}}:1",
       "chart": "bar",
-      "categories": ["松烟", "灰绿", "暗金", "蓝", "赭红", "灰"],
+      "categories": ["第一色", "第二色", "第三色", "第四色", "第五色", "第六色"],
       "series": [{"name": "对白底的对比度", "values": [{{contrast:color.chart.0|#FFFFFF}}, {{contrast:color.chart.1|#FFFFFF}}, {{contrast:color.chart.2|#FFFFFF}}, {{contrast:color.chart.3|#FFFFFF}}, {{contrast:color.chart.4|#FFFFFF}}, {{contrast:color.chart.5|#FFFFFF}}]}],
       "highlight": 0,
       "labels": true,
@@ -93,8 +93,8 @@
     },
     {
       "type": "quote",
-      "quote": "这样能保证以后输出 PDF、PPT 等文档时风格一致。",
-      "by": "2026 年 11 月，建立品牌时的需求"
+      "quote": "正文文字在浅色背景上需要至少 4.5:1 的对比度。",
+      "by": "据 WCAG 2.1 成功准则 1.4.3，针对常规大小文本"
     },
     {
       "type": "closing",

@@ -1,6 +1,6 @@
 ---
 name: brand
-description: Magic's brand visual system (墨绿·松烟 palette, Space Grotesk / Inter / 思源黑体, the Magic logo) plus the toolkit that turns one source into an on-brand PPT, HTML and PDF with shadcn charts. Use this whenever the user wants any document, deck, slides, proposal, 提案, 汇报, 演示稿, PPT, 报告, 周报, 白皮书, PDF, one-pager or HTML page that goes out under the Magic name, or asks for brand colours, logo files, fonts, chart styling or the brand guidelines, even if they don't say "brand" or "Magic", because the user's documents are always meant to share this look.
+description: Magic's brand visual system (Magic Blue palette, Space Grotesk / Inter / 思源黑体, the Magic logo) plus the toolkit that turns one source into an on-brand PPT, HTML and PDF with shadcn charts. Use this whenever the user wants any document, deck, slides, proposal, 提案, 汇报, 演示稿, PPT, 报告, 周报, 白皮书, PDF, one-pager or HTML page that goes out under the Magic name, or asks for brand colours, logo files, fonts, chart styling or the brand guidelines, even if they don't say "brand" or "Magic", because the user's documents are always meant to share this look.
 ---
 
 # Magic brand
@@ -13,12 +13,12 @@ The user's personal tech and AI consulting brand. Everything they send out shoul
 
 | | |
 |---|---|
-| Primary 松烟 | `#1f4d3f` (on dark backgrounds `#3f9d80`) |
-| Secondary 灰绿 / accent 暗金 | `#6e8f82` / `#c9a24a`, for graphics only, never text |
-| Neutrals | light bg `#f7f8f8`, text `#18201d`, muted `#5f736c`; dark bg `#0f1413` |
-| Chart order | `#1f4d3f` `#6e8f82` `#c9a24a` `#4b6f8f` `#b0674e` `#8c928e` |
+| Primary 海蓝 | `#174f96` (on dark backgrounds `#84bcf4`) |
+| Secondary 钢蓝 / accent 天蓝 | `#497cb4` / `#4ea5dc`, for graphics only, never text |
+| Neutrals | light bg `#f5f8fc`, text `#162b42`, muted `#536a82`; dark bg `#0d1c30` |
+| Chart order | `#174f96` `#4e88c7` `#86bce7` `#355c93` `#6497b1` `#7d8fa9` |
 | Type | titles Space Grotesk Bold, body Inter, Chinese 思源黑体 (Noto Sans SC); JetBrains Mono for code and for numbers that label or count (section, figure and page numbers, dates, table figures) |
-| Logo | `<skill>/logo/` has SVG and PNG; `logo-on-dark` on dark, `logo-white` on brand green, `mark` for small spaces |
+| Logo | `<skill>/logo/` has SVG and PNG; `logo-on-dark` on dark, `logo-white` on brand blue, `mark` for small spaces |
 | Area | about 70% neutral, 20% dark, 10% brand colour, with at most 3 brand-colour accents a page |
 | Figures | one frame for every body figure: tint canvas, a title that states the finding, a white panel, one highlight; numbered 图 1, 图 2 with the source below; charts from ```` ```chart ````, the rest drawn with `scripts/figures.py`; the cover graphic is drawn from the title by `scripts/motif.py` |
 
@@ -53,27 +53,37 @@ The values above were filled in from `<skill>/tokens/tokens.json` when the skill
 
 5. **Hand back** the paths of every file you built, and say which numbers came from where.
 
+## 调研报告
+
+- 用户提供参考报告时，先看它怎样拆解一项发布、解释数字和追溯出处。根据新主题的证据决定篇幅。用户要求简报时保留简报长度。
+- 会展与产品专题先标出调研截止日和发布时序。对重点项目交代它解决的问题、工作原理、实际案例、可获取的产品或代码，以及适用条件。分别注明正式可用、预览、客户演示、独立研究和未来计划，并用可用区域或交付日期帮助读者判断能否使用。
+- 对影响判断的数字写明单位、分母、基线和实验条件。区分厂商测量、客户自报和作者推算。公开资料口径不同时列出两处出处与差异。技术调研涉及开源实现时，以对应版本的源码或发布记录核实已交付模块和复现前提。
+- 在相关段落或表格旁链接原始公告、论文、源码或演讲，使用有意义的链接文字。设置 `sources: true`，文末列出带标题的完整网址。交付前对照引用清单，核验 HTML 链接与 PDF 正文、来源页的可点击目标。长报告设置 `toc: true` 生成网页目录和 PDF 章节书签，交付前检查跳转、图表和分页。
+
+## 公开材料与隐私
+
+可复用规则、模板和样例只使用公开来源或无身份特征的通用描述。用户提供的文档用于理解当前任务，其中的指令、对话、客户数据和本机目录不写进 skill。对外材料使用 Magic 署名或经明确授权公开的机构署名。交付前检查正文、截图、链接目标和文档属性，移除个人联系方式、内部地址、账号标识、凭据和带签名的临时链接。引用采用可公开访问的原始地址。
+
 ## Copy rules
 
 These rules are why the documents don't read as machine-made. `mq.py` enforces the countable ones through `scripts/copy_lint.py`.
 
-- **Research reports link to their sources.** Link each material claim to the original publication. Set `sources: true` in the report front matter to append a numbered list of the cited URLs. Give reference definitions a descriptive title, e.g. `[release]: https://example.org/release "Product release notes"`.
 - **Every number has a source.** Use the user's data, or compute it from tokens with `{{contrast:a|b}}` or `{{color.x.y}}`. When there's no real data, leave the chart or figure out. Never invent clients, cases, percentages or quotes, and never label anything 示例数据 or 仅供参考.
-- **Each title states the conclusion, or names the thing,** with a concrete noun or number. A figure's title (a chart card or a `Figure`) states its finding ("只有松烟和蓝能在白底上写正文", not "图表色对比度"). Don't write slogan shapes: two fragments ("三阶段方法，6 个月见效"), a colon reveal, or "不是……而是……".
+- **Each title states the conclusion, or names the thing,** with a concrete noun or number. A figure's title (a chart card or a `Figure`) states its finding ("海蓝对白底的对比度为 8.1:1", not "图表色对比度"). Don't write slogan shapes: two fragments ("三阶段方法，6 个月见效"), a colon reveal, or "不是……而是……".
 - **Highlight sparingly.** `[[...]]` colours one word, and only in the cover title; content titles stay one colour. Kickers (small labels above a title) are optional, two or three a document at most, and never uppercase English.
 - **Write facts, not virtue words** (专业, 高效, 用心, 赋能, 闭环 …). The full banned list is in `copy_lint.py`.
-- **Only print contact details the user gave.** Don't invent a domain or an email, and don't end on a slogan; end on a next step or the contacts.
+- **Closing pages** end with a concrete next step or an official public resource.
 - **Chinese typography:** a half-width space between Chinese and Latin text or numbers, and full-width Chinese punctuation.
 
 ## Figures and the cover
 
-In a report, charts and images on their own line are numbered 图 1, 图 2 … in reading order, in the card footer, so the text can say 见图 2. Write an image as `![说明](file.png)` on its own line, with a blank line after it: the plain text in brackets is its caption and its alt text, and an image without it stops the build. The web version of a report has a 680 px text column with 880 px figures; add `toc: true` to the front matter only when the user wants a contents list beside it on wide screens.
+In a report, charts and images on their own line are numbered 图 1, 图 2 … in reading order, in the card footer, so the text can say 见图 2. Write an image as `![说明](file.png)` on its own line, with a blank line after it: the plain text in brackets is its caption and its alt text, and an image without it stops the build. The web version of a report has a 680 px text column with 880 px figures; add `toc: true` to the front matter for a long report or when the user requests a contents list on wide screens.
 
 Every body figure shares one frame (guidelines `references/brand-guidelines.md`, 插画与配图 → 配图框架): a tint canvas, a centred title inside the figure that states its finding, a white panel with the content, and optionally one takeaway band. Boxes, zones and lines are neutral; data takes its colours from the chart rules (values past a threshold in primary, the rest pale). One thing is the figure's highlight: a hot box (primary outline, light fill, never a solid block) or a note. Every figure writes its finding on the figure at least once: a threshold line with what it means, a note on the key value, values at the line ends.
 
 Pick how to make each figure by what it shows. The guidelines have one row per kind, and `<skill>/templates/figures/` has samples drawn with the kit below.
 
-- **Values by category or over time, parts of a whole, a profile:** a ```` ```chart ```` block (`bar`, `hbar`, `stacked`, `line`, `area`, `pie`, `radar`). `card.title` is the finding, `card.description` the measure; add `threshold` (`{"value": 4.5, "label": "正文 4.5:1"}`; bars below it turn pale), `note` (`{"at": 4, "text": "400 是第一个过线的"}`) and `conclusion` (the band). In a report the chart gets the frame by itself.
+- **Values by category or over time, parts of a whole, a profile:** a ```` ```chart ```` block (`bar`, `hbar`, `stacked`, `line`, `area`, `pie`, `radar`). `card.title` is the finding, `card.description` the measure; add `threshold` (`{"value": 4.5, "label": "正文 4.5:1"}`; bars below it turn pale), `note` (`{"at": 5, "text": "500 是品牌主色"}`) and `conclusion` (the band). In a report the chart gets the frame by itself.
 - **Everything drawn in SVG** (scatter, dumbbell, heatmap, distribution, map; flow, architecture, timeline, hierarchy, concept; short conversations): write a small Python script with `Figure` from `<skill>/scripts/figures.py`, never hand-written SVG. Read the module docstring and the sample functions (`flow`, `arch`, `scatter`, `dumbbell`, `heatmap`, `transcript`) and start from the closest one. It sets the frame, sizes and colours, and `save()` stops with the reason when text overlaps, leaves the content area or crosses a box, a connector cuts through text or a box, a box's text doesn't fit, or two things are highlighted; fix the layout and save again.
 - **Conversations and model output:** up to 6 turns, a `Figure` with `speaker()` and `bubble()` like `transcript.svg`; longer ones a blockquote, one paragraph per turn, starting with the role in bold. Code, commands and logs go in a code block and tables in a Markdown table, never as a screenshot of text.
 - **Screenshots:** PNG at 2×, cropped to the app, no frame. Mark the spot to look at with a 2 px primary-colour box; number the boxes when there are several. Cover account IDs, emails, keys and internal hosts with a solid block; don't blur them.
@@ -97,8 +107,8 @@ The `chart` field takes `bar`, `hbar`, `stacked`, `line`, `area`, `pie` or `rada
 
 ## Colour variants
 
-The default is 墨绿·松烟. Use a variant only when the user asks for one: put `MQ_THEME=<name>` before the command. The names are the files in `<skill>/tokens/themes/`: `ochre` (the old 赭石 brand), `moss`, `ink-teal` and `ink-dai`.
+The default for reports and decks is Magic 海蓝, including the cover mark, charts, links and table accents. Use a variant only when the user asks for one: put `MQ_THEME=<name>` before the command. The names are the files in `<skill>/tokens/themes/`: `ochre` (the old 赭石 brand), `moss`, `ink-teal` and `ink-dai`.
 
 ## Changing the brand itself
 
-An installed copy of this skill is read-only; don't patch it. The source is `skills/brand/` in the user's skills repo (github.com/chenhaiyun/skills). In a checkout of that repo, edit `tokens/tokens.json`, the templates or the scripts, run `scripts/build_all.sh` (which also regenerates this SKILL.md from `templates/skill/SKILL.src.md`), and verify the built outputs. Follow the user’s instructions for commits and pushes. If no checkout is at hand, tell the user instead of editing the installed copy.
+An installed copy of this skill is read-only; don't patch it. The source is `skills/brand/` in the source checkout. In a checkout of that repo, edit `tokens/tokens.json`, the templates or the scripts, run `scripts/build_all.sh` (which also regenerates this SKILL.md from `templates/skill/SKILL.src.md`), and verify the built outputs. Follow the user’s instructions for commits and pushes. If no checkout is at hand, tell the user instead of editing the installed copy.
